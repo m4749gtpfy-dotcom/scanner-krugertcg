@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scanner Krüger TCG</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#c8102e">
+<meta name="claude:search" content="Ferramenta para fotografar cartas de Pokémon TCG pelo celular, identificar cada carta pela foto e montar uma lista com coleção, número, quantidade, qualidade, idioma e preço. A lista vira um arquivo CSV no formato de importação da Liga Pokémon, dividido em partes de até 500 KB. Parece um app de inventário de cartas colecionáveis.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de balcão de loja, direta e rápida.
+   IDEA: a pasta de fichário de cartas, cada carta uma ficha numa fileira.
+   PICTURE: a própria lista de cartas lidas, com miniatura e ajustes.
+   COLOUR and TYPE: vermelho cereja dominante, papel branco, amarelo de destaque; Archivo + Inter.
+   LAYOUT: faixa vermelha de captura no topo, lote abaixo, exportação no fim. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f1,#14110f);--card:light-dark(#fff,#211c19);--ink:light-dark(#1b1512,#f3ede8);--mute:light-dark(#6b605a,#a99c94);--line:light-dark(#e4ddd6,#3a322d);--red:#c8102e;--redd:#8f0b20;--yel:#ffcb05;--ok:light-dark(#1d7a3e,#5fd38a);--warn:light-dark(#a15c00,#ffb54d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Archivo,system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,6vw,44px);font-weight:800}h2{font-size:22px;font-weight:700}
+.band{padding:clamp(20px,4vw,40px) max(5vw,16px)}.wrap{max-width:1000px;margin:0 auto}
+.top{background:var(--red);color:#fff}.top p{margin:8px 0 18px;max-width:60ch;opacity:.92}
+.cap{display:flex;flex-wrap:wrap;gap:10px}
+.btn{font:600 16px Inter,sans-serif;border:0;border-radius:12px;min-height:44px;padding:10px 16px;cursor:pointer;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.big{background:var(--yel);color:#1b1512;border:0;font-size:18px;padding:14px 22px;box-shadow:0 4px 0 #b38e00}
+.ghost{background:transparent;color:#fff;border:2px solid #ffffffaa}
+.defs{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;font-size:14px}
+.defs label{display:flex;flex-direction:column;gap:4px}
+select,input{font:16px Inter,sans-serif;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:6px 10px}
+.top select,.top input{border:0}
+#status{margin-top:14px;font-weight:600;min-height:24px}
+.head{display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sum{color:var(--mute);font-size:14px}
+.list{display:grid;gap:10px}
+.it{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.it img,.ph{width:72px;height:100px;object-fit:cover;border-radius:6px;background:var(--line)}
+.nm{font-weight:700;font-size:17px}.meta{color:var(--mute);font-size:14px}
+.meta a{color:var(--red);font-weight:600}.ex{position:relative}.ex summary{min-height:40px;display:flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;list-style:none;max-width:16em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.ex summary::after{content:' ▾'}.exl{display:grid;grid-template-columns:repeat(auto-fill,minmax(9em,1fr));gap:4px 12px;padding:8px 0;font-size:15px}.exl label{display:flex;gap:8px;align-items:center;min-height:36px}.exl input{width:20px;height:20px;min-height:auto}.warn{color:var(--warn);font-size:14px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+.row select,.row input{min-height:40px;font-size:15px}
+.qty{display:flex;align-items:center;gap:6px}.qty b{min-width:2ch;text-align:center}
+.sq{width:40px;height:40px;padding:0;min-height:40px}
+.n{width:6.5em}.pr{width:6.5em}.sg{max-width:14em}
+.empty{padding:28px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:14px}
+.exp{background:var(--card);border-top:1px solid var(--line)}
+.files{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+textarea{width:100%;font:13px/1.4 ui-monospace,monospace;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:10px;min-height:90px}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:32px}
+.note{font-size:14px;color:var(--mute)}
+#live{position:fixed;inset:0;background:#000;z-index:50;display:none;flex-direction:column;overflow:hidden}
+#live.on{display:flex}#live video{flex:1;min-height:0;width:100%;object-fit:cover}
+.frame{position:absolute;left:50%;top:40%;width:min(84vw,50vh);aspect-ratio:63/88;transform:translate(-50%,-50%);border:3px solid #fff8;border-radius:14px;box-shadow:0 0 0 100vmax #0006;pointer-events:none;transition:border-color .2s}
+.frame.st{border-color:var(--yel)}.frame.ok{border-color:#3ddc84}.frame.busy{border-color:#4db8ff}
+.lbar{position:absolute;left:0;right:0;bottom:0;padding:14px max(4vw,14px) calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;background:linear-gradient(transparent,#000c)}
+.lmsg{position:absolute;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;color:#fff;font-weight:600;background:linear-gradient(#000c,transparent);text-align:center;min-height:56px}
+.last{flex:1;color:#fff;font-size:15px;line-height:1.3}.last b{display:block;font-size:17px}
+#live .btn{background:#ffffffee;color:#1b1512;border:0}
+#qp{position:absolute;left:0;right:0;bottom:0;z-index:3;background:#fff;color:#1b1512;border-radius:18px 18px 0 0;padding:12px max(4vw,14px) calc(12px + env(safe-area-inset-bottom));display:none;flex-direction:column;gap:10px;box-shadow:0 -6px 24px #0008}
+#live.pend #qp{display:flex}#live.pend .lbar{display:none}
+.qh{display:flex;gap:10px;align-items:center}.qh img{width:46px;height:64px;object-fit:cover;border-radius:5px;background:#eee;flex:none}
+.qn{flex:1;line-height:1.25}.qn b{display:block;font-size:18px}.qn small{color:#6b5f57}.qn .warn{color:#b25e00;font-weight:600}
+.qrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.seg{display:flex;flex:1;border:2px solid #1b1512;border-radius:12px;overflow:hidden}.seg button{flex:1;min-height:44px;border:0;background:#fff;font:600 15px system-ui;color:#1b1512}.seg button.on{background:#1b1512;color:#fff}
+.qty{display:flex;align-items:center;gap:6px}.qty button{width:52px;height:52px;border-radius:14px;border:2px solid #1b1512;background:#fff;font:700 26px system-ui;color:#1b1512}
+.qty input{width:64px;height:52px;text-align:center;font:700 26px system-ui;border:2px solid #ccc;border-radius:12px}
+#qOk{flex:1;min-height:56px;border:0;border-radius:14px;background:#1f9d55;color:#fff;font:700 19px system-ui}
+.qalt{display:flex;gap:6px;overflow-x:auto}.qalt button{flex:none;border:1px solid #c9bfb7;background:#faf6f2;border-radius:999px;padding:8px 12px;font:14px system-ui;color:#1b1512}
+.qlinks{display:flex;justify-content:space-between;gap:10px}.qlinks button{background:none;border:0;color:#6b5f57;font:600 14px system-ui;padding:8px 0;text-decoration:underline}
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);max-width:min(520px,94vw);padding:20px}
+dialog::backdrop{background:#0008}
+@media(max-width:600px){.it{grid-template-columns:56px minmax(0,1fr)}.it img,.ph{width:56px;height:78px}}
+@media(prefers-reduced-motion:no-preference){.it{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap">
+  <h1>Escanear cartas para a Liga</h1>
+  <p>Abra a câmera ao vivo e passe as cartas na frente dela, uma por vez. A câmera fica aberta: quando a carta para dentro do retângulo, ela é reconhecida e aparece embaixo com a quantidade (padrão 1) e o acabamento. Toque em Salvar, ou simplesmente coloque a próxima carta, que a anterior é salva sozinha. A parte de baixo da carta (sigla e número) precisa estar nítida.</p>
+  <div class="cap">
+    <button class="btn big" id="liveBtn">🎥 Câmera ao vivo</button>
+    <label class="btn ghost" for="cam">Tirar uma foto</label>
+    <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+    <label class="btn ghost" for="gal">Escolher fotos da galeria</label>
+    <input id="gal" type="file" accept="image/*" multiple hidden>
+    <button class="btn ghost" id="man">Adicionar à mão</button>
+  </div>
+  <div class="defs">
+    <label>Idioma padrão<select id="dLang"></select></label>
+    <label>Qualidade padrão<select id="dQual"></select></label>
+    <label>Preço padrão (R$)<input id="dPrice" inputmode="decimal" placeholder="0,01" class="pr"></label>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+</div></header>
+
+<main class="band"><div class="wrap">
+  <div class="head"><h2>Lote</h2><span class="sum" id="sum"></span></div>
+  <div class="list" id="list"></div>
+</div></main>
+
+<section class="band exp"><div class="wrap">
+  <h2>Exportar CSV</h2>
+  <p class="note" id="sizeNote"></p>
+  <div class="files" id="files"></div>
+  <button class="btn" id="applyPrice">Aplicar preço padrão às cartas sem preço</button> <button class="btn" id="clear">Limpar lote</button>
+  <div class="row"><label class="row" style="margin:0"><input type="checkbox" id="allFoil" style="min-height:auto;width:22px;height:22px"> Marcar Foil também em ex, full art e secretas</label></div>
+  <div class="row"><label>Modelo<select id="modelo"><option value="bazar">Bazar (Lista para Troca e Venda)</option><option value="colecao">Coleção</option></select></label><label>Formato do arquivo<select id="fmt"><option value="u,">UTF-8, vírgula (padrão)</option><option value="l;">Excel/Windows: Latin-1, ponto e vírgula</option><option value="l,">Latin-1, vírgula</option><option value="u;">UTF-8, ponto e vírgula</option></select></label></div>
+  <details>
+    <summary>Colunas do arquivo</summary>
+    <p class="note">Este é o cabeçalho que a Liga usa no export de coleção. Se o modelo do bazar tiver outras colunas (por exemplo preço), cole aqui a primeira linha do modelo: o app preenche cada coluna pelo nome dela. Colunas reconhecidas: edição PT, edição EN, sigla, card PT, card EN, quantidade, qualidade, idioma, raridade, cor, extras, card #, comentário, # cards na edição e preço.</p>
+    <textarea id="hdr" spellcheck="false"></textarea>
+    <div class="row"><button class="btn" id="hdrReset">Voltar ao padrão</button><label class="row" style="margin:0"><input type="checkbox" id="addPrice" style="min-height:auto;width:22px;height:22px"> Acrescentar coluna "Preco"</label></div>
+  </details>
+  <details id="cfg">
+    <summary>Modo preciso (opcional, pago)</summary>
+    <p class="note">Sem chave, o app lê o número e a sigla da carta no próprio celular, de graça. Com uma chave da API do Claude (platform.claude.com → API Keys), a leitura fica mais precisa e os extras (Foil, Reverse, Promo…) são marcados sozinhos, mas cada carta tem um custo pequeno. A chave fica salva só neste aparelho. Para voltar ao modo grátis, apague o campo e salve.</p>
+    <div class="row"><input id="key" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1"><button class="btn" id="keySave">Salvar</button></div>
+  </details>
+  <details>
+    <summary>Ver o texto do CSV</summary>
+    <textarea id="preview" readonly style="min-height:160px"></textarea>
+  </details>
+</div></section>
+
+<div id="live" aria-label="Câmera ao vivo">
+  <video id="vid" playsinline muted autoplay></video>
+  <div class="frame" id="frm"></div>
+  <div id="dbgBox" hidden style="position:absolute;left:8px;right:8px;top:70px;background:#000c;color:#fff;padding:8px;border-radius:10px;font-size:13px;z-index:2"><img id="dbg" alt="" style="width:100%;background:#fff"><div id="dbgT"></div></div>
+  <div class="lmsg" id="lmsg" title="Toque para ver o que foi lido">Coloque uma carta dentro do retângulo</div>
+  <div id="qp" role="dialog" aria-label="Confirmar carta">
+    <div class="qh"><img id="qImg" alt=""><div class="qn" id="qName"></div></div>
+    <div class="qalt" id="qAlt" hidden></div>
+    <div class="qrow"><div class="seg" id="qFin"><button data-f="normal">Normal</button><button data-f="foil">Foil</button><button data-f="reverse">Reverse</button></div></div>
+    <div class="qrow"><div class="qty"><button id="qMinus" aria-label="Menos">−</button><input id="qQty" type="number" inputmode="numeric" min="1" max="999" value="1" aria-label="Quantidade"><button id="qPlus" aria-label="Mais">+</button></div><button id="qOk">✓ Salvar</button></div>
+    <div class="qlinks"><button id="qSkip">Pular esta</button><button id="qMore">Salvar e marcar outro acabamento</button></div>
+  </div>
+  <div class="lbar"><div class="last" id="last"></div><button class="btn" id="zoom">2x</button><button class="btn" id="undo" hidden>Desfazer</button><button class="btn" id="pause">Pausar</button><button class="btn" id="stop">Fechar</button></div>
+</div>
+<dialog id="dlg"><form method="dialog" id="mf">
+  <h2>Adicionar carta</h2>
+  <div class="row"><label style="flex:1">Nome (inglês)<input id="mName" style="width:100%" required></label></div>
+  <div class="row"><label>Coleção<select id="mSet" class="sg"></select></label><label>Número<input id="mNum" class="n" required></label></div>
+  <div class="row"><button class="btn big" value="ok">Adicionar</button><button class="btn" value="cancel" formnovalidate>Cancelar</button></div>
+</form></dialog>
+
+<script src="vendor/anthropic.js"></script><script src="vendor/tesseract.min.js"></script>
+<script>
+{
+const SETS=[["10THM","","10th Movie Commemoration Set","011","380 249"],["11TH","","11th Movie Commemoration Set","009","004 003"],["MEW","151","151","165","063 195 065"],["EPJPN","","1996 Pokémon Japanese - No Rarity Symbol","178","063 153 009"],["s8a","","25th Anniversary Collection","028","015 008 036"],["S8A-G","","25th Anniversary Golden Box","015","015 003"],["s8a-P","","25th Anniversary Promo Pack","025","016 018"],["30THC","","30th Celebration (Chinese)","103","012C 064C"],["M6a","","30th Celebration (Japanese)","103","164 107 065"],["MF","","30th Celebration Premium Deck Set Espeon & Umbreon","040","013 038 040"],["30C-R","","30th Celebration RGB Cards","RGB","B G R"],["30THR","","30th Celebration RGB Cards (Chinese)","RGB","B-C G-C R-C"],["M6a-R","","30th Celebration RGB Cards (Japanese)","RGB","B-JP G-JP R-JP"],["30THP","","30th-P Promotional Cards (Chinese)","30th-P","001 036 030"],["M5","","Abyss Eye","081","091 078"],["ADV","","ADV Expansion Pack","055","006 007"],["ADVP","","ADV-P Promotional cards","063","038 053"],["PT4","","Advent of Arceus","090","065 063 009"],["SM2L","","Alolan Moonlight","050","036 047"],["SM12","","Alter Genesis","095","085 116 065"],["s4","","Amazing Volt Tackle","100","080 105 092"],["JTG","Amigos de Jornada","Journey Together","159","032 124 183"],["SVHK","","Ancient Koraidon ex Starter Deck & Build Set","053","049 035 011"],["SV4K","","Ancient Roar","066","074 077 016"],["AQ","","Aquapolis","147","1 H1 H2"],["AR","","Arceus","99","13 AR6 AR9"],["PTGF","","Arceus LV.X Deck: Grass & Fire","017","003 006"],["PTLP","","Arceus LV.X Deck: Lightning & Psychic","017","011 007"],["SMD","","Ash vs Team Rocket Deck Kit","026","004 012 011"],["BRS","Astros Cintilantes","Brilliant Stars","172","96 169 184"],["BSTG","Astros Cintilantes - Galeria de Treinadores","Brilliant Stars - Trainer Gallery","TG30","TG13 TG25 TG17"],["SM4S","","Awakened Heroes","050","030 047 061"],["ALE","","Awakening Legends","057","052 027 023"],["XY10","","Awakening Psychic King","078","071 039"],["CS6BC","","Azure Shadow - Pursuit","131","141 161 069"],["CS6AC","","Azure Shadow - Roar","131","106 136 087"],["XY7","","Bandit Ring","081","006 072 097"],["BEP","","Base Expansion Pack","128","083 099 061"],["B2","","Base Set 2","130","114 5"],["EB05","","Basic Energy - 2005 Unnumbered","006","001"],["EB13","","Basic Energy - 2013 Unnumbered","008","002"],["B24AD","","Battle Academy 2024 - Armarouge Deck","060","019 006"],["SV9","","Battle Partners","100","095 114 123"],["S9A","Battle Region","Battle Region","067","023 088"],["Pt3","","Beat of the Frontier","100","046 082"],["HXY","","Beginning Set (XY)","039","030 013 035"],["BG","","Best of Game","9","1 3"],["BWPR","","Black & White Promos","99","BW67 BW39 BW95"],["BWPJP","","Black & White Promos (JP)","236","179 122"],["BLW","","Black & White","114","41 99"],["SV11B","","Black Bolt (JP)","086","070JP 026JP"],["BW1","","Black Collection","053","050 021 028"],["CSV7C","","Blade Awakening","204","179 181 190"],["CSV7m","","Blade Awakening: Master Ball","204","182m 190m"],["CSV7p","","Blade Awakening: Poké Ball","204","182p 142p"],["XY8B","","Blue Shock","059","057 005 055"],["s7R","","Blue Sky Stream","067","051 017 023"],["Pt2","","Bonds to the End of Time","090","042 003 011"],["CSV4C","","Bonus Round","129","093 008 023"],["CS5BC","","Brave Stars - Brave","128","169 125 054"],["CS5AC","","Brave Stars - Charm","127","106 107 150"],["BKC08","","Burger King Collection 2008","012","49 56"],["BKC09","","Burger King Collection 2009","012","4 20"],["CPA","Caminho do Campeão","Champion&rsquo;s Path","073","23 50 63"],["CRI","Caos Ascendente","Chaos Rising","086","098 023"],["30C","Celebração de 30 Anos","30th Celebration","128","137 077"],["30C-C","Celebração de 30 Anos - Cartas Clássicas","30th Celebration Classic Cards","30","123 004 099"],["CEL","Celebrações","Celebrations","025","22 4"],["STS","Cerco de Vapor","Steam Siege","114","13 77 93"],["EVS","Céus em Evolução","Evolving Skies","203","17 142 146"],["ROS","Céus Estrondosos","Roaring Skies","108","74 55 5"],["CFTD","","Challenge from the Darkness","098","019 081 085"],["CL","Chamado das Lendas","Call of Legends","95","53 24 90"],["SM6B","","Champion Road","066","014 031 007"],["L3","","Clash at the Summit","080","056 064 027"],["CBS","Clash of the Blue Sky","Clash of the Blue Sky","082","030 082 054"],["sv2D","","Clay Burst","071","011 085 067"],["DRV","Cofre do Dragão","Dragon Vault","20","18 4"],["BW6b","","Cold Flare","059","054 027"],["BS","Coleção Básica","Base Set","102","17 45 5"],["CCC","Coleção Clássica de Celebrações","Celebrations: Classic Collection","25","16 18 08"],["151C","","Collection 151","151","065C 189C 009C"],["SM1M","","Collection Moon","060","016 017 060"],["SM1S","","Collection Sun","060","006 057 041"],["XY1X","","Collection X","060","015 055 010"],["XY1Y","","Collection Y","060","050 056 047"],["PRC","Conflito Primitivo","Primal Clash","160","104 118 161"],["PLF","Congelamento de Plasma","Plasma Freeze","116","73 10 76"],["KSS","Conjunto para Iniciantes Kalos","Kalos Starter Set","39","30 12"],["SCR","Coroa Estelar","Stellar Crown","142","136 007"],["sv5a","","Crimson Haze","066","060 025 063"],["DCR","Crise Dupla","Double Crisis","34","25 27 6"],["CTR","","Crossing the Ruins","056","010 039"],["XY11C","","Cruel Traitor","054","019 050"],["DP5C","","Cry from the Mysterious","065","002 026 047"],["CG","","Crystal Guardians","100","90 86 74"],["SV5M","","Cyber Judge","071","069 012 086"],["CSV5C","","Dark Crystal Blaze","129","147 003 037"],["SM8A","","Dark Order","052","007 035 056"],["BW4","","Dark Rush","069","057 044 040"],["DATL","","Darkness and to Light","113","046 078 044"],["SM3N","","Darkness that Consumes Light","051","021 017 038"],["DP4D","","Dawn Dash","070","009 001 062"],["DS","","Delta Species","113","1 99 103"],["DX","","Deoxys","107","54 55 85"],["UD","Destemido","Undaunted","90","THREE 45 74"],["SHF","Destinos Brilhantes","Shining Fates","072","64 73 61"],["SFS","Destinos Brilhantes (Shiny)","Shining Fates (Shiny)","SV122","SV014 SV037 SV040"],["PAF","Destinos de Paldea","Paldean Fates","091","101 171 084"],["HIF","Destinos Ocultos","Hidden Fates","68","51 SV30 7"],["DET","Detective Pikachu","Detective Pikachu","18","1 14"],["DPPR","Diamante & Pérola Promos","Diamond & Pearl Promos","56","DP56 DP14 DP24"],["DP","Diamante & Pérola","Diamond & Pearl","130","18 117 77"],["sm10","","Double Blaze","095","064 053 045"],["DP-P","","DP-P Promotional Cards","127","009 036"],["DPt-P","","DPt-P Promotional Cards","51","037 030 005"],["DRX","Dragões Enaltecidos","Dragons Exalted","124","100 108"],["DRM","Dragões Soberanos","Dragon Majesty","70","72 62"],["DR","","Dragon","97","50 51"],["BW5b","","Dragon Blade","050","017 010 029"],["BW5","","Dragon Blast","050","035 045"],["DF","","Dragon Frontiers","101","26 100"],["DSE","","Dragon Selection","020","004 001"],["SM6A","","Dragon Storm","053","002 006 062"],["SM11B","","Dream League","049","011 027"],["CEC","Eclipse Cósmico","Cosmic Eclipse","236","111 156 146"],["s6a","","Eevee Heroes","069","033 029 080"],["s6aK","","Eevee Heroes (Coreano)","069","033K 029K 035K"],["sp4","","Eevee Heroes VMAX Special Set","004","007 004"],["SMI","","Eevee-GX Starter Sets","038","029 017"],["UNB","Elos Inquebráveis","Unbroken Bonds","214","123 32"],["EM","","Emerald","106","44 92"],["XY6","","Emerald Break","078","028 070"],["SV-BE","Energia Básica - Escarlate e Violeta","Basic Energy - Scarlet & Violet","032","SVE015 UPC015"],["MEEb","Energia Básica - Megaevolução","Basic Energy - Mega Evolution","008","MEE001"],["SM3","","Enhanced Expansion Pack Shining Legends","072","007 077 072"],["SM1P","","Enhanced Expansion Pack Sun & Moon","051","028 003 017"],["POR","Equilíbrio Perfeito","Perfect Order","088","092 054"],["SV1","Escarlate e Violeta","Scarlet & Violet","198","041 235 145"],["SVP","Escarlate e Violeta Promos","Scarlet & Violet Promos","∞","050 107b 019"],["SVPJp","Escarlate e Violeta Promos (JP)","Scarlet & Violet Promos (JP)","∞","144 272"],["PBL","Escuridão Absoluta","Pitch Black","084","108 071 104"],["DAA","Escuridão Incandescente","Darkness Ablaze","189","121 1 2"],["SSH","Espada e Escudo","Sword & Shield","202","101 181 179"],["SSPR","Espada e Escudo Promos","Sword & Shield Promos","71","SWSH304 SWSH307 SWSH093"],["SSPJP","Espada e Escudo Promos (JP)","Sword & Shield Promos (JP)","∞","338 267"],["BST","Estilos de Batalha","Battle Styles","163","17 118"],["ASR","Estrelas Radiantes","Astral Radiance","189","071 110 161"],["ARTG","Estrelas Radiantes - Galeria de Treinadores","Astral Radiance - Trainer Gallery","TG30","TG11 TG14 TG05"],["CSV1C","","Eternal Birth","127","016 054 090"],["WAK","","Everyone's Exciting Battle","047","039 050 049"],["EVO","Evoluções","Evolutions","108","12 10"],["PAL","Evoluções em Paldea","Paldea Evolved","193","059 060"],["PRE","Evoluções Prismáticas","Prismatic Evolutions","131","137 039"],["EBB","","Ex Battle Boost","093","061 010"],["EHP","EX Holon Phantoms","EX Holon Phantoms","110","60 61 91"],["SVP1","","ex Special Set","007","004"],["EPJP","","Expansion Pack","102","074 002"],["CP6","","Expansion Pack 20th Anniversary","087","092 010"],["EX","","Expedition","165","33 143 38b"],["DEX","Exploradores da Escuridão","Dark Explorers","108","97 100"],["PLB","Explosão de Plasma","Plasma Blast","101","93 94 88"],["s2a","","Explosive Walker","070","053 069 068"],["SFA","Fábulas Nebulosas","Shrouded Fable","064","030 026 086"],["SM2","","Facing a New Trial","049","046 057 067"],["SSP","Fagulhas Impetuosas","Surging Sparks","191","246 130"],["SM7B","","Fairy Rise","050","032 020 034"],["CSV3C","","Fearless Terastal","130","018 041"],["PAR","Fenda Paradoxal","Paradox Rift","182","230 140"],["XY11F","","Fever-Burst Fighter","054","050 020 016"],["FL","","FireRed & LeafGreen","112","53 55"],["FLF","Flash de Fogo","Flashfire","106","84 100 12"],["FOL","Flight of Legends","Flight of Legends","082","015 079 065"],["WHT","Fogo Branco","White Flare","086","050 083 108"],["PFL","Fogo Fantasmagórico","Phantasmal Flames","094","078 120"],["SM6","","Forbidden Light (JP)","094","025 102 022"],["PHF","Força Fantasma","Phantom Forces","119","49 87"],["TEF","Forças Temporais","Temporal Forces","162","113 007 152"],["FO","Fóssil","Fossil","62","32 46"],["BW6","","Freeze Bolt","059","062 012"],["BCR","Fronteiras Cruzadas","Boundaries Crossed","149","101 22"],["sm9b","","Full Metal Wall","054","046 060"],["FCO","Fusão de Destinos","Fates Collide","124","25 22"],["s8","","Fusion Arts","100","104 003"],["SV4M","","Future Flash","066","083 072 004"],["XY5G","","Gaia Volcano","070","060 021"],["Pt1","","Galactic's Conquest","096","036 071"],["CZGG","Galeria de Galar","Galarian Gallery","GG70","GG25 GG50"],["CBB1C","","Gem Pack Volume 1","115","1505-05 1502-05 0408-08"],["CBB2C","","Gem Pack Volume 2","140","1106-06 0101-15 0111-15"],["CBB3C","","Gem Pack Volume 3","136","0801-07 0805-07 0802-07"],["CBB4C","","Gem Pack Volume 4","196","2102-07 1007-07"],["CBB5C","","Gem Pack Volume 5","196","2006-07 2004-07 1705-07"],["CBB6C","","Gem Pack Volume 6","196","0101-07 2102-07 1903-07"],["GEN","Gerações","Generations","83","11 RC1"],["sm10a","","GG End","054","046 051 015"],["SV10","","Glory of the Rocket Gang","098","012 022 091"],["GSNW","","Gold, Silver, to a New World...","096","073 002"],["GSSO","","Golden Sky, Silvery Ocean","106","081 102 105"],["FST","Golpe Fusão","Fusion Strike","264","239 33 144"],["SMP2","Great Detective Pikachu (JP)","Great Detective Pikachu (JP)","024","001 014"],["GE","","Great Encounters","106","1 62"],["GRI","Guardiões Ascendentes","Guardians Rising","145","83 105"],["GTG","","Guren Town Gym","026","001 012"],["SM4","","GX Battle Boost","114","092 117"],["SMH","","GX Starter Decks","131","015 080"],["SM8B","","GX Ultra Shiny","150","239 140"],["G2","","Gym Challenge","132","1 112"],["G1","","Gym Heroes","132","76 97 17"],["BW3b","","Hail Blizzard","052","020 042 051"],["HACGD","","Hanada City Gym","025","010 015"],["L1HG","","HeartGold Collection","070","003 053"],["HS","HeartGold SoulSilver","HeartGold & SoulSilver","123","15 89 57"],["HSPR","HeartGold SoulSilver Promos","HeartGold & SoulSilver Promos","25","HGSS01 HGSS02"],["ASC","Heróis Excelsos","Ascended Heroes","217","234 219 279"],["ASCTR","Heróis Excelsos: Padrão da Equipe Rocket","Ascended Heroes: Team Rocket Pattern","217","077R 127R"],["ASCPB","Heróis Excelsos: Padrão de Poké Bola","Ascended Heroes: Poké Ball&rsquo;s Pattern","217","147P 174P"],["ASCES","Heróis Excelsos: Padrão de Símbolo de Energia","Ascended Heroes: Energy Symbol Pattern","217","147E 028E"],["HL","","Hidden Legends","101","1 29"],["HC22","","Holiday Calendar 2022","∞","045"],["HC23","","Holiday Calendar 2023","∞","051"],["HC24","","Holiday Calendar 2024","008","062"],["HC25","","Holiday Calendar 2025","008","046"],["HP","","Holon Phantoms","052","033 013"],["HRT","","Holon Research Tower","086","052 007"],["SV9A","","Hot Wind Arena","063","056 067"],["HST1","","HS Trainer Kit","30","30"],["S11A","Incandescent Arcana","Incandescent Arcana","068","024 017 011"],["m2","","Inferno X","080","060 071"],["s3","","Infinity Zone","100","011 105 103"],["IFDS","","Intense Fight in the Destroyed Sky","092","092 009"],["CIN","Invasão Carmim","Crimson Invasion","111","3 57 93"],["SM2K","","Islands Await You","050","037 038"],["s6K","","Jet-Black Spirit","070","094 079 021"],["KCGSD","","Kuchiba City Gym","024","009 023"],["L-P","","L-P Promotional Cards","L-P","021 013"],["LS-JP","","Leaders' Stadium","096","007 087"],["LM","","Legend Maker","92","49 51"],["LC","","Legendary Collection","110","20 102 39"],["s3a","","Legendary Heartbeat","076","032 078 047"],["CP2","","Legendary Shine Collection","027","017 021"],["LA","","Legends Awakened","146","84 130"],["SLG","Lendas Luminescentes","Shining Legends","73","65 19 31"],["S11","Lost Abyss","Lost Abyss","100","061 060"],["FLI","Luz Proibida","Forbidden Light","131","67 103"],["CP1","","Magma Gang VS Aqua Gang: Double Crisis","034","031 011 023"],["MATA","","Magma VS Aqua: Two Ambitions","080","007 033 070"],["MD","","Majestic Dawn","100","53 90"],["SW","Maravilhas Secretas","Secret Wonders","132","2 79"],["TWM","Máscaras do Crepúsculo","Twilight Masquerade","167","219 126"],["MCD14","","McDonald&rsquo;s Collection 2014","12","12"],["M24","","McDonald's Collection 2024 (EN)","015","006 005"],["MOMP","","McDonald's Original Minimum Pack","018","003 006"],["M1L","","Mega Brave","063","001 017"],["M2a","","MEGA Dream ex","193","176 006"],["M2aES","","MEGA Dream ex: Energy Symbol Pattern","193","006E 096E"],["M2aPB","","MEGA Dream ex: Poké Ball&rsquo;s Pattern","193","007P 030P"],["M2aTR","","MEGA Dream ex: Team Rocket Pattern","193","062R 100R"],["MEP","","Mega Evolution Promos","∞","075 075b"],["MEPR","","Mega Evolution Promos (JP)","M-P","073 083"],["M1S","","Mega Symphonia","063","056 060"],["MEG","Megaevolução","Mega Evolution","132","112 133"],["BW9","","Megalo Cannon","076","055 072"],["MICR","","Miracle Crystal","075","049 068"],["CSV2C","","Miracle Journey","128","026 035"],["MTD","","Miracle of the Desert","053","007 011"],["SM11","","Miracle Twin","094","051 113"],["MIFO","","Mirage Forest","086","009 077"],["DP4M","","Moonlit Pursuit","070","063 070"],["MCRP","","Movie Commemoration Random Pack","022","015 025"],["MCVP","","Movie Commemoration VS Pack","019","011 008"],["MYMO","","Mysterious Mountains","088","005 087"],["MOTF","","Mystery of the Fossils","048","043 031"],["CP5","","Mythical & Legendary Dream Shine Collection","036","024 026"],["N4","","Neo Destiny","105","32 33"],["N2","","Neo Discovery","75","1 72"],["N1","","Neo Genesis","111","2 99"],["NPF1","","Neo Premium File 1","009","009"],["N3","","Neo Revelation","64","16 4"],["sm9a","","Night Unison","055","026 033"],["SV6A","","Night Wanderer","064","044JP 061JP"],["M3","","Nihil Zero","080","084 063"],["M4","","Ninja Spinner","083","057 073"],["NBSP","","Nintendo Black Star Promos","40","28 4"],["NCGD","","Nivi City Gym","027","006 005"],["OBF","Obsidiana em Chamas","Obsidian Flames","197","229 094"],["ODFE","","Offense and Defense of the Furthest Ends","068","043 032 003"],["LOR","Origem Perdida","Lost Origin","196","084 113"],["LORTG","Origem Perdida - Galeria de Treinadores","Lost Origin - Trainer Gallery","TG30","TG11 TG21"],["AOR","Origens Ancestrais","Ancient Origins","98","76 73"],["PPRCA","","P Promotional cards","047","014 041 016"],["S12","","Paradigm Trigger","098","097 007 125"],["SV7a","","Paradise Dragona","064","045 052"],["PCGPP","","PCG-P Promotional cards","154","093 007"],["s5a","","Peerless Fighters","070","064 062"],["XY4","","Phantom Gate","088","069 016"],["CSDC","","Pikachu Legendary Celebration Gift Boxes","024","006"],["PWCP","","Pikachu World Collection","009","004"],["BW7","","Plasma Gale","070","039 077"],["PL","","Platinum","127","21 22"],["PLAY","","PLAY Promotional Cards","PLAY","025 030"],["PPMYC","","Play! Pokémon Mid-Year Celebration","004","057"],["EPO","Poderes Emergentes","Emerging Powers","98","31 52"],["CP3","","PokéKyun Collection","032","016 022"],["sV2a","","Pokémon Card 151","165","190JP 187JP"],["CSGC","","Pokémon Card Display Set Gift Box Vol. 1","008","004"],["CSMC","","Pokémon Card Display Set Gift Box Vol. 2","012","004"],["CSUC","","Pokémon Card Display Set Gift Box Vol. 3","012","007"],["POCWE","","Pokémon Card&#9733;web","048","022 041 021"],["JU-JP","","Pokémon Jungle","048","029 038"],["PESD","","Pokémon-e Starter Deck","029","009 023"],["SV2AM","Pokémon Card 151: Master Ball","Pokémon Card 151: Master Ball","165","144MB 158MB"],["SV2AP","Pokémon Card 151: Poké Ball","Pokémon Card 151: Poké Ball","165","059PB 158PB"],["PGO","","Pokemon GO","078","024 059-D 018"],["PGOJP","","Pokemon GO (JP)","071","070 017"],["PJCD","","Pokemon Japanese CD Promo","013","052"],["CS4AC","","Polychromatic Gathering - Friend","132","001 038"],["CS4BC","","Polychromatic Gathering - Origin","132","151 013"],["P1","","POP Series 1","17","6 2 14"],["P2","","POP Series 2","17","9"],["PK","","Power Keepers","108","3 44"],["PPP","","PPP Promotional Cards","PPP","004"],["CP4","","Premium Champion Pack: EX×M×BREAK","131","032 118"],["SMB","","Premium Trainer Box","018","021 005 014"],["MAJP","","Premium Trainer Box MEGA","043","040 051"],["PRL","","PreRelease","∞","53"],["CS3BC","","Primordial Arts Torrent","122","058 129"],["PrPP","","Professor Program Promos","∞","106 108"],["PR","","Promos","∞","43 31 14"],["ASPR","Promos Asiáticas","Asian Promos","∞","016"],["CHPR","Promos Chinesas","Chinese Promos","∞","014 004b"],["KPR","Promos Coreanas","Korean Promos","∞","022"],["JPR","Promos Japonesas","Japanese Promos","∞","009 006c"],["NXD","Próximos Destinos","Next Destinies","99","27 89"],["BW3","","Psycho Drive","052","050 044"],["FFI","Punhos Furiosos","Furious Fists","111","22 23"],["CS5.1","","Radiant Energy Second Round","004","004 016"],["XY9","","Rage of the Broken Heavens","080","074 055"],["sv3a","","Raging Surf","062","061 053"],["BLK","Raio Preto","Black Bolt","086","068 110"],["s5R","","Rapid Strike Master","070","059 007"],["CRZ","Realeza Absoluta","Crown Zenith","159","087 123"],["S2","","Rebellion Crash","096","018 060"],["BW2","","Red Collection","066","049 069"],["XY8R","","Red Flash","059","005 050"],["CRE","Reinado Arrepiante","Chilling Reign","198","186 58"],["DLR","Reinado Delta","Delta Reign","103","125 080"],["sm11a","","Remix Bout","064","070 075"],["UL","Revelado","Unleashed","95","71 47"],["L2RL","","Reviving Legends","080","004 070"],["XY3","","Rising Fist","096","022 023"],["RR","","Rising Rivals","111","56 15"],["DRI","Rivais Predestinados","Destined Rivals","182","016 062"],["RCL","Rixa Rebelde","Rebel Clash","192","28 99"],["RG-JP","","Rocket Gang","065","024 052"],["RS","Rubi & Safira","Ruby & Sapphire","109","16 51"],["SV3","","Ruler of the Black Flame","108","049 003"],["ROTH","","Rulers of the Heavens","054","054 038"],["RU","","Rumble","16","6 12"],["SS","","Sandstorm","100","29 31"],["sv1S","","Scarlet ex","078","017 001"],["cs3.5","","Scorching Skies","066","052 068"],["cs35s","","Scorching Skies (Special Pattern)","066","019s 004s"],["DP2","","Secret of the Lakes","123","120 117"],["JU","Selva","Jungle","64","18 53"],["s1H","","Shield","060","009 075"],["DP3","","Shining Darkness","119","016 107"],["CSM2a","","Shining Synergy - Shower","150","138 124"],["CSM2c","","Shining Synergy - Summon","150","090 065"],["CSM2b","","Shining Synergy - Supreme","193","101 068"],["SC","","Shiny Collection","020","011 006"],["s4a","","Shiny Star V","190","211 236"],["sv4a","","Shiny Treasure ex","190","278 234"],["s6H","","Silver Lance","070","092 085 019"],["s5I","","Single Strike Master","070","079 033"],["UNM","Sintonia Mental","Unified Minds","236","14 171 250"],["sm10b","","Sky Legend","054","045 048"],["SM7","","Sky-Splitting Charisma","096","041 080"],["SKY","","Skyridge","144","H2 H4 128"],["s7D","","Skyscraping Perfection","067","066 008"],["sv2P","","Snow Hazard","071","087 007"],["SUM","Sol e Lua","Sun & Moon","149","158 18"],["SMP","Sol e Lua Promos","Sun & Moon Promos","250","SM109 SM112"],["BUS","Sombras Ardentes","Burning Shadows","147","35 3"],["L1SS","","SoulSilver Collection","070","006 063"],["SI","","Southern Islands","18","7 1 14"],["SI-JP","","Southern Islands (JP)","018","165"],["s10P","Space Juggler","Space Juggler","067","069 049"],["DP1","Space-Time Creation","Space-Time Creation","122","004 110"],["CSV8C","","Sparkling Fable","207","075 023"],["CSV8m","","Sparkling Fable: Master Ball","207","040m 151m"],["CSV8p","","Sparkling Fable: Poké Ball","207","040p 069p"],["BW8","","Spiral Force","051","024 012"],["SPEA","","Split Earth","088","081 065"],["S9","Star Birth","Star Birth","100","113 033"],["CSV9C","","Stellar Crystal","208","204 011"],["CSV9M","","Stellar Crystal: Master Ball","208","084m 131m"],["CSV9P","","Stellar Crystal: Poké Ball","208","164p 132p"],["SV7","","Stellar Miracle","102","096 034"],["M6","","Storm Emeralda","076","111 004"],["SF","","Stormfront","100","101 82"],["SMPJ","","Sun & Moon Promos (JP)","298","222 073"],["SV8","","Super Electric Breaker","106","087 007"],["sm8","","Super-Burst Impact","095","105 066"],["SV","","Supreme Victors","147","15 134"],["s1w","","Sword","060","011 045"],["SH","","Sword & Shield Family Pokémon Card Game","053","032 010"],["SM12a","","Tag All Stars","173","152 045"],["SM9","","Tag Bolt","095","005 097"],["TMCG","","Tamamushi City Gym","027","017 010"],["MA","","Team Magma vs Team Aqua","95","60 19"],["PBG","","Team Plasma Battle Gift Set","016","018"],["TR","","Team Rocket","82","19 4"],["TRR","","Team Rocket Returns","109","3 35"],["TRSB","","Team Rocket Strikes Back","084","044 041"],["CES","Tempestade Celestial","Celestial Storm","168","65 153"],["PLS","Tempestade de Plasma","Plasma Storm","135","114 98"],["SIT","Tempestade Prateada","Silver Tempest","195","090 093"],["SITTG","Tempestade Prateada - Galeria de Treinadores","Silver Tempest - Trainer Gallery","TG30","TG18 TG24"],["DP5T","","Temple of Anger","065","054 048"],["SV8a","","Terastal Fest ex","187","111 195"],["C9.5C","","Terastal Gathering","208","254 073"],["C9.5M","","Terastal Gathering: Master Ball","208","073m 013m"],["C9.5P","","Terastal Gathering: Poké Ball","208","073p 014p"],["LTR","Tesouros Lendários","Legendary Treasures","113","19 105"],["MT","Tesouros Misteriosos","Mysterious Treasures","123","20 21"],["XYJP","","The Best of XY","171","138 121"],["TTNM","","The Town on No Map","092","090 046"],["BW8b","","Thunder Knuckle","051","047 034"],["SM7A","","Thunderclap Spark","060","025 038"],["XY5T","","Tidal Storm","070","059 063"],["s10D","Time Gazer","Time Gazer","067","063 060"],["SM3H","","To Have Seen the Battle Rainbow","051","052 030"],["CSV10","","Together in Pursuit of Glory","222","230 209"],["CS10M","","Together in Pursuit of Glory: Master Ball","222","051m 208m"],["CS10P","","Together in Pursuit of Glory: Poké Ball","222","209p 205p"],["SV6","","Transformation Mask","101","071 050"],["TOT22","","Trick or Trade BOOster 2022","030","057"],["TOT23","","Trick or Trade BOOster 2023","030","065"],["TOT24","","Trick or Trade BOOster 2024","030","024"],["sv1a","","Triplet Beat","073","038 099"],["TM","Triunfante","Triumphant","102","58 92"],["LOT","Trovões Perdidos","Lost Thunder","214","62 153"],["BKP","Turbo Colisão","BREAKpoint","122","81 74"],["BKT","Turbo Revolução","BREAKthrough","162","146 128"],["SM5","","Ultra Force","050","046 049"],["SM5M","","Ultra Moon","066","028 023"],["SM5S","","Ultra Sun","066","031 033"],["SM4A","","Ultradimensional Beasts","050","061 054"],["UPR","Ultraprisma","Ultra Prism","156","162 119"],["UNSE","","Undone Seal","083","007 073"],["TEU","União de Aliados","Team Up","181","138 1"],["UF","","Unseen Forces","115","3 22"],["VMS1","Vending Machine - Series 1 (JP)","Vending Machine - Series 1 (JP)","36","013 006"],["VMS2","Vending Machine - Series 2 (JP)","Vending Machine - Series 2 (JP)","36","033"],["VMS3","Vending Machine - Series 3 (JP)","Vending Machine - Series 3 (JP)","36","029"],["CS6.5","","Victory Star Guide","072","005 007"],["sv1V","","Violet ex","078","041 073"],["NVI","Vitórias Nobres","Noble Victories","101","100 47"],["CS2B","","Vivid Portrayals - Indigo","115","027 022"],["CS2A","","Vivid Portrayals - Obsidian","115","029 134"],["s8b","VMAX Climax","VMAX Climax","184","205 137"],["s1a","","VMAX Rising","070","044 054"],["sp2","","VMAX Special Set","004","006"],["VIV","Voltagem Vívida","Vivid Voltage","185","190 146"],["VS","VS","VS","141","082 124"],["SK","","VSTAR Premium Trainer Box","030","023 025"],["SP6","","VSTAR Special Set","006","003"],["s12a","","VSTAR Universe","172","104 249"],["BW1b","","White Collection","053","012 018"],["SV11W","","White Flare (JP)","086","165JP 126JP"],["XY2","","Wild Blaze","080","073 050"],["SV5K","","Wild Force","071","016 014"],["WFTS","","Wind from the Sea","087","043 050"],["WPR","","Wizards Black Star Promos","53","17 56"],["WC","","World Collection","9","6"],["WOTCP","","WOTC Promotional Cards","007","006 007"],["XY","","XY","146","93 82"],["XYPR","","XY Promos","∞","XY83 XY142"],["XYPJ","","XY Promos (JP)","XY-P","269 118"],["YCGD","","Yamabuki City Gym","027","023 022"]];
+const HDR_DEFAULT='"Edicao (PTBR)","Edicao (EN)","Edicao (Sigla)","Card (PT)","Card (EN)",Quantidade,"Qualidade (M NM SP MP HP D)","Idioma (BR EN DE ES FR IT JP KO RU TW)","Raridade (C I U R H E X U P A L S)","Cor (C D O E Y F R G L M P W)",Extras,"Card #",Comentario,"# Cards na Edicao"';
+const LANGS=[['BR','Português'],['EN','Inglês'],['JP','Japonês'],['ES','Espanhol'],['FR','Francês'],['DE','Alemão'],['IT','Italiano'],['KO','Coreano'],['TW','Chinês'],['RU','Russo']];
+const QUALS=[['M','M (Mint)'],['NM','NM (Near Mint)'],['SP','SP (Slightly Played)'],['MP','MP (Moderately Played)'],['HP','HP (Heavily Played)'],['D','D (Danificada)']];
+const EXTRAS=['Foil','Assinada','Promo','Textless','Alterada','Pre Release','Reverse Foil','Edition One','Shadowless','Oversize','Staff','Misprint','Shattered Holo','Master Ball','Pokeball Foil','Cosmos Holo'];
+const BZ_PRE=",,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n,,,,\"- A coluna de \"\"Quantidade Existente\"\" é meramente informativa.\n- A coluna \"\"Quantidade Para Somar/Subtrair\"\" é para ser preenchida com a quantidade a ser somada.\",,,,,,,,,,,,,,,,,,,,,,,,,,\n,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n,,,,\"- Somente itens possuindo \"\"Quantidade Para Somar/Subtrair\"\" e \"\"Preço\"\" preenchidos serão inseridos.\n- Para adicionar variações de um item, copie e cole a linha do item desejado.\n- Ao selecionar a opção 'Subtrair do Estoque', caso o campo 'Preço' seja deixado em branco, o valor permanecerá inalterado.\",,,,,,,,,,,,,,,,,,,,,,,,,,\n,,,,,,,,,,,,,,,xls1,xls4,xls7,xls8,xls5,xls9,xls13,xls14,xls15,xls6,xls26,xls44,xls51,xls69,xls70,xls84",BZ_HDR="Tipo,Edição ID,Edição Sigla,Carta ID,Número,Edição,Raridade,Cor,Nome da Carta PT,Nome da Carta EN,\"Idioma\n(DE, TW, TK, ES, FR, ID, EN, IT, JP, KO, PL, PT, PTEN, RU, TH)\",\"Qualidade\n(M, NM, SP, MP, HP, D)\",Quantidade Existente,Quantidade Para Somar/Subtrair,Preço,\"Foil\n(0 ou 1)\",\"Assinada\n(0 ou 1)\",\"Promo\n(0 ou 1)\",\"Textless\n(0 ou 1)\",\"Alterada\n(0 ou 1)\",\"Pre Release\n(0 ou 1)\",\"Reverse Foil\n(0 ou 1)\",\"Edition One\n(0 ou 1)\",\"Shadowless\n(0 ou 1)\",\"Oversize\n(0 ou 1)\",\"Staff\n(0 ou 1)\",\"Misprint\n(0 ou 1)\",\"Shattered Holo\n(0 ou 1)\",\"Master Ball\n(0 ou 1)\",\"Pokeball Foil\n(0 ou 1)\",\"Cosmos Holo\n(0 ou 1)\"";
+const normExt=v=>{const a=(Array.isArray(v)?v:String(v||'').split(',')).map(s=>String(s).trim());return EXTRAS.filter(x=>a.some(y=>y.toLowerCase()===x.toLowerCase())).join(', ')};
+const MAX=500*1024,MAXL=1999;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bySig=new Map(SETS.map(s=>[s[0].toUpperCase(),s]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
+const byEn=new Map();SETS.forEach(s=>{byEn.set(norm(s[2]),s);if(s[1])byEn.set(norm(s[1]),s)});
+const opts=(arr,sel)=>arr.map(([v,l])=>`<option value="${esc(v)}"${v===sel?' selected':''}>${esc(l)}</option>`).join('');
+const setOpts=sel=>'<option value="">Escolha a coleção…</option>'+SETS.map(s=>`<option value="${esc(s[0])}"${s[0]===sel?' selected':''}>${esc(s[0])} · ${esc(s[1]||s[2])}</option>`).join('');
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+let showAll=false,dl=null;let items=[];let db=null,col=null;
+const prefs=ls.get('kt-prefs',{lang:'BR',qual:'NM',price:'0,01',hdr:HDR_DEFAULT,addPrice:false});
+$('dLang').innerHTML=opts(LANGS,prefs.lang);$('dQual').innerHTML=opts(QUALS,prefs.qual);if(!prefs.p001){prefs.p001=1;if(!prefs.price)prefs.price='0,01';ls.set('kt-prefs',prefs)}$('dPrice').value=prefs.price;
+$('hdr').value=prefs.hdr;$('addPrice').checked=prefs.addPrice;$('fmt').value=prefs.fmt||'u,';$('modelo').value=prefs.modelo||'bazar';if(prefs.allFoil==null){prefs.allFoil=true;ls.set('kt-prefs',prefs)}$('allFoil').checked=!!prefs.allFoil;
+const savePrefs=()=>{prefs.lang=$('dLang').value;prefs.qual=$('dQual').value;prefs.price=$('dPrice').value;prefs.hdr=$('hdr').value;prefs.addPrice=$('addPrice').checked;prefs.fmt=$('fmt').value;prefs.modelo=$('modelo').value;prefs.allFoil=$('allFoil').checked;ls.set('kt-prefs',prefs);render()};
+['dLang','dQual','dPrice','hdr','addPrice','fmt','modelo','allFoil'].forEach(i=>$(i).addEventListener('change',savePrefs));
+$('hdrReset').onclick=()=>{$('hdr').value=HDR_DEFAULT;savePrefs()};
+const status=t=>{$('status').textContent=t};
+
+/* número no formato da Liga: copia o padrão de zeros à esquerda da coleção */
+function fmtNum(num,set){
+  num=String(num||'').trim().replace(/^#/,'');
+  const m=num.match(/^([A-Za-z]*)(\d+)([A-Za-z]*)$/);if(!m||!set)return num;
+  const ex=(set[4]||'').split(' ').filter(Boolean);
+  const pad=ex.length&&ex.every(x=>/^[A-Za-z]*0/.test(x)||/^[A-Za-z]*\d{3,}/.test(x))?Math.max(...ex.map(x=>(x.match(/\d+/)||[''])[0].length)):0;
+  return m[1]+(pad?m[2].replace(/^0+(?=\d)/,'').padStart(pad,'0'):String(+m[2]))+m[3];
+}
+function findSet(c){
+  const t=String(c.total||'').replace(/^0+/,'');
+  for(const k of [c.liga_sigla,c.set_code]){const s=k&&bySig.get(String(k).toUpperCase());if(s)return s}
+  const s=byEn.get(norm(c.set_name));if(s)return s;
+  if(t){const m=SETS.filter(s=>s[3].replace(/^0+/,'')===t);if(m.length===1)return m[0]}
+  return null;
+}
+
+/* armazenamento: banco do artifact por pessoa, com cópia local */
+const persistLocal=()=>ls.set('kt-items',items.map(({_id,...r})=>({_id,...r})));
+async function save(it){persistLocal()}
+async function del(id){persistLocal()}
+
+
+function newItem(c,thumb){
+  const set=findSet(c);
+  const lang=c.language&&LANGS.some(l=>l[0]===c.language)?c.language:$('dLang').value;
+  let ext=normExt(c.extras).split(', ').filter(x=>x&&x!=='Foil'&&x!=='Reverse Foil');const fin=String(c.finish||'').toLowerCase(),rar=String(c.rarity||'').toLowerCase();
+  {const n=parseInt(String(c.number||'').replace(/\D/g,''),10),tt=parseInt(c.total,10),secret=n&&tt&&n>tt;
+   if(c.finish_locked){if(fin==='reverse')ext.unshift('Reverse Foil');if(fin==='foil')ext.unshift('Foil')}
+   else if(fin==='reverse'&&!secret&&!/full_art|ex_v/.test(rar)){if(!ext.some(x=>/Pokeball|Master Ball/.test(x)))ext.unshift('Reverse Foil')}else ext=ext.filter(x=>!/Pokeball|Master Ball/.test(x));
+   if(!c.finish_locked&&fin==='foil'&&!/comum|incomum/.test(rar)&&(prefs.allFoil||/rara_holo|outra/.test(rar)||!rar))ext.unshift('Foil')}
+  return{_id:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),t:Date.now(),en:c.name_en||c.name||'',pt:c.name_pt||'',sig:set?set[0]:'',num:fmtNum(c.number,set),
+    raw:[c.set_code,c.number,c.total].filter(Boolean).join(' '),qty:Math.max(1,Math.min(999,parseInt(String(c.quantity??'').replace(/[^\d]/g,''),10)||1)),qq:c.quantity!=null&&c.quantity!=='',qual:$('dQual').value,lang,ext:ext.join(', '),price:$('dPrice').value,paper:c.paper_text!=null&&c.paper_text!==''?String(c.paper_text):(c.quantity!=null?String(c.quantity):null),conf:c.confidence||'',tex:c.texRatio!=null?Math.round(c.texRatio*10)/10:(c.tex!=null?Math.round(c.tex*10)/10:''),fsrc:c.finish_src||'',thumb:thumb||''}
+}
+function addOrMerge(it){
+  const same=items.find(x=>x.sig&&x.sig===it.sig&&x.num===it.num&&x.qual===it.qual&&x.lang===it.lang&&x.ext===it.ext);
+  if(same){if(it.qq){same.qty=it.qty;same.qq=true}else same.qty+=it.qty||1;if(it.thumb)same.thumb=it.thumb;if(it.tex!=='')same.tex=it.tex;if(it.paper!=null)same.paper=it.paper;save(same);return same}
+  items.push(it);save(it);return it;
+}
+
+/* imagens */
+function loadImg(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=u})}
+function toBlob(img,max,q){const r=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(img.naturalWidth*r);c.height=Math.round(img.naturalHeight*r);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return new Promise(ok=>c.toBlob(ok,'image/jpeg',q))}
+function thumbOf(img,box){const c=document.createElement('canvas');const W=img.naturalWidth,H=img.naturalHeight;let sx=0,sy=0,sw=W,sh=H;
+  if(box&&box.length===4){sx=box[0]*W;sy=box[1]*H;sw=Math.max(8,box[2]*W);sh=Math.max(8,box[3]*H)}
+  const r=150/Math.max(sw,sh);c.width=Math.round(sw*r);c.height=Math.round(sh*r);c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.7)}
+
+const SYSTEM=`Você identifica cartas do Pokémon TCG numa foto para um vendedor brasileiro. A foto pode ter uma carta ou várias (ex.: página de fichário). IMPORTANTE: ao lado de cada carta pode haver um papel, post-it ou etiqueta com um número escrito à mão (às vezes "x3" ou "3x"); esse número é a QUANTIDADE de cópias daquela carta e deve ir no campo quantity (inteiro; null se não houver papel; não confunda com números impressos na carta; com várias cartas, associe cada papel à carta mais próxima). Copie também o texto exato do papel em paper_text (pode ter letras: "4N 2R" significa 4 normais e 2 reverse; F = foil). Procure esse papel em toda a foto antes de responder. Para CADA carta visível, leia a faixa de baixo (sigla da coleção, número e total, ex. "MEW PT 063/165" ou "4/102") e o nome no topo.
+Responda SÓ com JSON, sem texto fora dele, no formato:
+{"cards":[{"name_en":"nome oficial em inglês","name_pt":"nome impresso se a carta estiver em português, senão vazio","number":"063","total":"165","set_code":"sigla impressa ou vazio","set_name":"nome da coleção em inglês","liga_sigla":"sigla da lista abaixo","language":"BR|EN|JP|ES|FR|DE|IT|KO|TW|RU","finish":"normal|foil|reverse","rarity":"comum","extras":[],"box":[x,y,w,h],"text_box":[x,y,w,h],"paper_box":[x,y,w,h],"quantity":3,"paper_text":"4N 2R","confidence":"alta|media|baixa"}]}
+Regras: number exatamente como impresso (mantenha prefixos como TG, GG, SV, SWSH). language: BR se o texto da carta for português. finish: olhe com cuidado o padrão holográfico (arco-íris/metálico que muda com o ângulo), ignorando reflexo de lâmpada ou flash (mancha branca lisa não é holo). "reverse" = ilustração fosca e o RESTO da carta (moldura, caixa de texto, fundo) brilhante; nas cartas modernas (Escarlate e Violeta, Megaevolução) o reverse aparece como textura granulada/cintilante, metálica ou purpurinada na caixa de texto e na faixa do rodapé, com reflexos dourados ou prateados e cor menos chapada, enquanto a carta normal tem a caixa de texto lisa, de cor uniforme e sem pontinhos de brilho; "foil" = brilho holográfico DENTRO da ilustração (ou na carta inteira, como full art), com o resto fosco; "normal" = sem padrão holográfico. Na dúvida entre normal e outro, responda "normal". rarity: leia o símbolo de raridade no rodapé: "comum" (círculo), "incomum" (losango), "rara" (estrela, ilustração sem holo), "rara_holo" (estrela com ilustração holográfica clássica, carta comum de layout normal), "ex_v" (ex, EX, GX, V, VMAX, VSTAR de layout normal), "full_art" (arte cobrindo a carta, ilustração especial, secreta, dourada, número acima do total), "outra". Cartas comuns e incomuns nunca são "foil", só "normal" ou "reverse". extras: lista (quase sempre vazia) só com marcas físicas: "Pokeball Foil" ou "Master Ball" quando o brilho reverse tem padrão de Poké Balls ou Master Balls; "Promo" (carimbo promocional ou de evento sobre a ilustração), "Pre Release" (carimbo PRERELEASE), "Staff" (carimbo STAFF), "Edition One" (selo "Edition 1", cartas antigas da Wizards), "Shadowless" (Base Set sem sombra à direita da moldura da ilustração), "Textless" (sem texto de ataques), "Assinada" (autógrafo à caneta), "Alterada" (arte pintada à mão), "Misprint" (erro de impressão), "Oversize" (carta gigante). Não coloque Foil nem Reverse Foil em extras: isso vai em finish. paper_box: retângulo (frações 0-1 da foto) do papel com a quantidade desta carta, ou null se não houver. text_box: retângulo (frações 0-1 da foto) da caixa de texto da carta, o painel liso e colorido ENTRE a ilustração e a faixa de fraqueza/resistência, onde ficam os ataques; inclua só esse painel, sem a ilustração nem a moldura. box: posição da carta na foto em frações de 0 a 1. liga_sigla: escolha na lista (sigla=nome EN/total) a coleção que bate com sigla impressa, símbolo, total e época; vazio se não tiver certeza. Se não houver carta, devolva {"cards":[]}.
+Lista de coleções da Liga:
+${SETS.map(s=>s[0]+'='+s[2]+'/'+s[3]).join('; ')}`;
+
+let client=null;
+const getKey=()=>ls.get('kt-key','');
+$('key').value=getKey()?'••••••••':'';
+$('keySave').onclick=()=>{const v=$('key').value.trim();if(!v){ls.set('kt-key','');client=null;status('Modo grátis ativado.');return}if(!v.startsWith('•')){ls.set('kt-key',v);client=null;$('key').value='••••••••';status('Chave salva neste aparelho. Modo preciso ativado.')}};
+function api(){const k=getKey();if(!k){$('cfg').open=true;$('cfg').scrollIntoView({behavior:'smooth'});throw{code:'no_key',message:'Cole sua chave da API do Claude em "Chave da API do Claude" (no fim da página).'}}
+  if(!client)client=new window.Anthropic({apiKey:k,dangerouslyAllowBrowser:true});return client}
+const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(blob)});
+async function askClaude(blob,hint){
+  const c=api();
+  const res=await c.messages.create({model:'claude-opus-5-5',max_tokens:4000,output_config:{effort:'low'},
+    system:[{type:'text',text:SYSTEM,cache_control:{type:'ephemeral'}}],
+    messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(blob)}},{type:'text',text:hint||'Identifique as cartas desta foto.'}]}]});
+  if(res.stop_reason==='refusal')throw{message:'O Claude recusou esta imagem.'};
+  const txt=res.content.filter(b=>b.type==='text').map(b=>b.text).join('');
+  const m=txt.match(/\{[\s\S]*\}/);if(!m)throw{message:'Não entendi a resposta. Tente de novo com a carta mais nítida.'};
+  const data=JSON.parse(m[0]);return Array.isArray(data.cards)?data.cards:[];
+}
+const errMsg=e=>{const s=e&&e.status;if(e&&e.code==='no_key')return e.message;if(s===401)return'Chave da API inválida. Confira em "Chave da API do Claude".';if(s===429)return'Muitas leituras seguidas. Espere alguns segundos.';if(s===400&&/credit/i.test(e.message||''))return'Sem crédito na conta da API. Adicione crédito em platform.claude.com.';return(e&&e.message)||'Falha ao identificar.'};
+async function identify(file){const img=await loadImg(file);if(!getKey()){const cv=document.createElement('canvas');const k=Math.min(1,2400/Math.max(img.naturalWidth,img.naturalHeight));cv.width=img.naturalWidth*k;cv.height=img.naturalHeight*k;cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);return{img,cards:await ocrCard(cv)}}const blob=await toBlob(img,1600,.85);return{img,cards:await askClaude(blob)}}
+let queue=[],busy=0;
+async function runQueue(){
+  if(busy>=3)return;busy++;
+  while(queue.length){const f=queue.shift();status(`Identificando foto… (${queue.length} na fila)`);
+    try{const{img,cards}=await identify(f);
+      if(!cards.length)status('Nenhuma carta encontrada nessa foto.');
+      else{cards.forEach(c=>addOrMerge(newItem(c,thumbOf(img,c.box))));const miss=cards.filter(c=>!findSet(c)).length;
+        status(`${cards.length} carta(s) adicionada(s)${miss?`, ${miss} sem coleção: escolha na lista`:''}.`)}
+      render()}
+    catch(e){status('Erro: '+errMsg(e));if(e&&(e.code==='no_key'||e.status===401||e.status===429))queue=[]}}
+  busy--;if(!busy&&!queue.length&&!$('status').textContent.startsWith('Erro'))status($('status').textContent+' Toque em Fotografar para a próxima.');
+}
+const onFiles=ev=>{queue.push(...ev.target.files);ev.target.value='';for(let i=0;i<3;i++)runQueue()};
+$('cam').addEventListener('change',onFiles);$('gal').addEventListener('change',onFiles);
+
+/* adicionar à mão */
+$('man').onclick=()=>{$('mSet').innerHTML=setOpts('');$('mName').value='';$('mNum').value='';$('dlg').showModal()};
+$('mf').addEventListener('submit',e=>{if(e.submitter&&e.submitter.value==='ok'){const s=bySig.get($('mSet').value.toUpperCase());addOrMerge(newItem({name_en:$('mName').value,number:$('mNum').value,liga_sigla:s?s[0]:''}));render()}});
+
+/* link da carta na Liga (preço mínimo aparece lá) */
+const ligaUrl=(it,s)=>'https://www.ligapokemon.com.br/?view=cards/card&card='+encodeURIComponent(`${it.en} (${it.num}/${s[3]})`)+'&ed='+encodeURIComponent(s[0])+'&num='+encodeURIComponent(it.num);
+/* lista */
+function render(){
+  const L=$('list');
+  if(!items.length)L.innerHTML='<div class="empty">Nenhuma carta ainda. Toque em <b>Fotografar cartas</b> para começar.</div>';
+  else L.innerHTML=items.slice().reverse().slice(0,showAll?1e9:150).map(it=>{const s=bySig.get((it.sig||'').toUpperCase());return `<div class="it" data-id="${esc(it._id)}">
+    ${it.thumb&&it.thumb.startsWith('data:image/')?`<img src="${esc(it.thumb)}" alt="">`:'<div class="ph"></div>'}
+    <div><div class="nm">${esc(it.en||'(sem nome)')}${it.pt?` <span class="meta">· ${esc(it.pt)}</span>`:''}</div>
+      <div class="meta">${s?esc((s[1]||s[2])+' · '+it.num+'/'+s[3]):'Lido: '+esc(it.raw||'-')}${it.conf==='baixa'?' · <span class="warn">confira</span>':''}${it.tex!==''&&it.tex!=null?` · brilho ${esc(it.tex)}`:''}${it.fsrc?` (${esc(it.fsrc)})`:''}${it.paper!=null?` · papel: ${esc(it.paper)}`:' · papel: não lido'}${s&&it.en?` · <a href="${esc(ligaUrl(it,s))}" target="_blank" rel="noopener">ver preço na Liga</a>`:''}</div>
+      ${s?'':'<div class="warn">Coleção não identificada: escolha abaixo.</div>'}
+      <div class="row">
+        <select class="sg" data-f="sig" aria-label="Coleção">${setOpts(it.sig)}</select>
+        <input class="n" data-f="num" value="${esc(it.num)}" aria-label="Número">
+        <span class="qty"><button class="btn sq" data-a="dec" aria-label="Menos">−</button><b>${it.qty}</b><button class="btn sq" data-a="inc" aria-label="Mais">+</button></span>
+      </div>
+      <div class="row">
+        <select data-f="qual" aria-label="Qualidade">${opts(QUALS.map(([v])=>[v,v]),it.qual)}</select>
+        <select data-f="lang" aria-label="Idioma">${opts(LANGS.map(([v])=>[v,v]),it.lang)}</select>
+        <details class="ex"><summary>${esc(it.ext||'Normal')}</summary><div class="exl">${EXTRAS.map(x=>`<label><input type="checkbox" data-x="${esc(x)}"${(it.ext||'').split(', ').includes(x)?' checked':''}> ${esc(x)}</label>`).join('')}</div></details>
+        <input class="pr" data-f="price" value="${esc(it.price)}" inputmode="decimal" placeholder="R$" aria-label="Preço">
+        <button class="btn" data-a="rm">Remover</button>
+      </div></div></div>`}).join('');
+  if(items.length>150&&!showAll)L.insertAdjacentHTML('beforeend',`<button class="btn" id="more">Mostrar todas as ${items.length} linhas</button>`);
+  const total=items.reduce((a,b)=>a+b.qty,0);
+  $('sum').textContent=items.length?`${items.length} linha(s) · ${total} carta(s)`:'';
+  renderExport();
+}
+$('list').addEventListener('change',e=>{if(e.target.dataset.x){const box=e.target.closest('.it'),it=items.find(x=>x._id===box.dataset.id);if(!it)return;it.ext=normExt([...box.querySelectorAll('[data-x]:checked')].map(c=>c.dataset.x));save(it);box.querySelector('.ex summary').textContent=it.ext||'Normal';renderExport();return}const f=e.target.dataset.f;if(!f)return;const it=items.find(x=>x._id===e.target.closest('.it').dataset.id);if(!it)return;
+  it[f]=e.target.value;if(f==='sig'||f==='num')it.num=fmtNum(it.num,bySig.get((it.sig||'').toUpperCase()));save(it);render()});
+$('list').addEventListener('click',e=>{if(e.target.id==='more'){showAll=true;render();return}const a=e.target.dataset.a;if(!a)return;const id=e.target.closest('.it').dataset.id,it=items.find(x=>x._id===id);if(!it)return;
+  if(a==='inc'){it.qty++;save(it)}else if(a==='dec'&&it.qty>1){it.qty--;save(it)}else if(a==='rm'||a==='dec'){items=items.filter(x=>x!==it);del(id)}render()});
+$('applyPrice').onclick=()=>{const v=$('dPrice').value.trim();if(!v){status('Preencha o Preço padrão (R$) no topo primeiro.');$('dPrice').focus();return}let n=0;items.forEach(it=>{if(!hasPrice(it)){it.price=v;save(it);n++}});render();status(n+' carta(s) receberam R$ '+v+'.')};
+$('clear').onclick=()=>{if(!items.length)return;if($('clear').dataset.sure!=='1'){$('clear').dataset.sure='1';$('clear').textContent='Toque de novo para apagar tudo';setTimeout(()=>{$('clear').dataset.sure='';$('clear').textContent='Limpar lote'},4000);return}
+  const old=items;items=[];old.forEach(i=>del(i._id));$('clear').dataset.sure='';$('clear').textContent='Limpar lote';render()};
+
+/* CSV */
+const toBytes=s=>{if(($('fmt').value||'u,')[0]!=='l')return new TextEncoder().encode(s);const b=new Uint8Array(s.length);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);b[i]=c<256?c:63}return b};
+const q=v=>{v=String(v??'');return /[",;\n\r]/.test(v)||/[^A-Za-z0-9#.\-]/.test(v)&&v!==''?'"'+v.replace(/"/g,'""')+'"':v};
+function parseHdr(h){const out=[];let cur='',inq=false;for(let i=0;i<h.length;i++){const c=h[i];if(inq){if(c==='"'&&h[i+1]==='"'){cur+='"';i++}else if(c==='"')inq=false;else cur+=c}else if(c==='"')inq=true;else if(c===','||c===';'){out.push(cur);cur=''}else cur+=c}out.push(cur);return out.map(s=>s.trim()).filter((s,i,a)=>s||i<a.length-1)}
+function colKey(h){const n=norm(h);if(h.includes('#'))return h.trim().startsWith('#')?'tot':'num';
+  if(n.startsWith('edicaoptbr')||n.startsWith('edicaopt'))return'setpt';if(n.startsWith('edicaoen'))return'seten';if(n.startsWith('edicaosigla')||n==='sigla')return'sig';
+  if(n.startsWith('cardpt'))return'pt';if(n.startsWith('carden')||n==='card'||n==='nome')return'en';if(n.startsWith('quant'))return'qty';if(n.startsWith('qualidade')||n.startsWith('condicao'))return'qual';
+  if(n.startsWith('idioma'))return'lang';if(n.startsWith('raridade'))return'rar';if(n.startsWith('cor'))return'cor';if(n.startsWith('extra'))return'ext';
+  if(n.startsWith('coment'))return'com';
+  if(n.startsWith('preco')||n.startsWith('valor')||n.startsWith('price'))return'price';return''}
+function rowVals(it){const s=bySig.get((it.sig||'').toUpperCase())||['','','','',''];
+  const p=String(it.price||'').replace(/[^\d,.]/g,'').replace(',','.');
+  return{setpt:s[1],seten:s[2],sig:s[0],pt:it.pt,en:it.en,qty:it.qty,qual:it.qual,lang:it.lang,rar:'',cor:'',ext:it.ext,num:it.num,com:'',tot:s[3],price:p?(+p).toFixed(2):''}}
+const LANG_BZ={BR:'PT'};
+const effPrice=it=>String(it.price||'').trim()||$('dPrice').value.trim()||'0,01';
+function bazarRow(it){const s=bySig.get((it.sig||'').toUpperCase())||['','','','',''];const pr=effPrice(it).replace(/[^\d,.]/g,'').replace(',','.');const ex=(it.ext||'').split(', ');
+  return['2','',s[0],'',it.num,s[2],'','',it.pt,it.en,LANG_BZ[it.lang]||it.lang,it.qual,'',it.qty,pr?(+pr).toFixed(2):'',...EXTRAS.map(x=>ex.includes(x)?'1':'')]}
+const hasPrice=it=>+effPrice(it).replace(/[^\d,.]/g,'').replace(',','.')>0;
+function buildFiles(){
+  if(($('modelo').value||'bazar')==='bazar'){const SEP=($('fmt').value||'u,')[1],latin=($('fmt').value||'u,')[0]==='l';
+    const conv=s=>SEP===','?s:[...s.matchAll(/("(?:[^"]|"")*"|[^,\n]*)(,|\n|$)/g)].map(m=>m[1]+(m[2]===','?';':m[2])).join('');
+    const head=conv(BZ_PRE)+'\r\n'+conv(BZ_HDR);const enc=new TextEncoder(),hb=enc.encode(head).length+5,files=[];let cur=[],size=hb;
+    const qm=v=>{v=String(v??'');return /[",;\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v},lines=items.filter(i=>i.sig&&i.num&&hasPrice(i)).map(it=>bazarRow(it).map(qm).join(SEP));
+    for(const l of lines){const b=enc.encode(l+'\r\n').length;if(cur.length&&(size+b>MAX||cur.length>=1950)){files.push(cur);cur=[];size=hb}cur.push(l);size+=b}
+    if(cur.length)files.push(cur);return files.map(f=>(latin?'':'\ufeff')+head+'\r\n'+f.join('\r\n')+'\r\n')}
+  const cols=parseHdr($('hdr').value||HDR_DEFAULT);const hdrLine=($('hdr').value||HDR_DEFAULT).split(/\r?\n/)[0].trim();
+  const SEP=($('fmt').value||'u,')[1];const keys=cols.map(colKey);let head=SEP===','?hdrLine:cols.map(c=>/[;"]/.test(c)?'"'+c.replace(/"/g,'""')+'"':(/\s|\(/.test(c)?'"'+c+'"':c)).join(';');if($('addPrice').checked&&!keys.includes('price')){keys.push('price');head+=SEP+'Preco'}
+  const lines=items.filter(i=>i.sig&&i.num).map(it=>{const v=rowVals(it);return keys.map(k=>k?q(v[k]):'').join(SEP)});
+  const enc=new TextEncoder(),bom=3,hb=enc.encode(head+'\r\n').length;const files=[];let cur=[],size=bom+hb;
+  for(const l of lines){const b=enc.encode(l+'\r\n').length;if(cur.length&&(size+b>MAX||cur.length>=MAXL)){files.push(cur);cur=[];size=bom+hb}cur.push(l);size+=b}
+  if(cur.length)files.push(cur);
+  const latin=($('fmt').value||'u,')[0]==='l';return files.map(f=>(latin?'':'﻿')+head+'\r\n'+f.join('\r\n')+'\r\n');
+}
+dl=true;
+function renderExport(){
+  const files=buildFiles();const bz=($('modelo').value||'bazar')==='bazar';const bad=items.filter(i=>!i.sig||!i.num).length,noPrice=bz?items.filter(i=>i.sig&&i.num&&!hasPrice(i)).length:0;const F=$('files');
+  const kb=s=>(new TextEncoder().encode(s).length/1024).toFixed(1).replace('.',',');
+  $('sizeNote').textContent=!files.length?(noPrice?`Nenhuma carta tem preço ainda. No bazar o preço é obrigatório: preencha o R$ de cada carta ou use "Aplicar preço padrão".`:'O CSV aparece aqui quando houver cartas no lote.'):`${files.length===1?'1 arquivo':files.length+' arquivos'} com no máximo 500 KB e 2 mil linhas cada (limite do bazar da Liga), UTF-8, separado por vírgula. Na Liga, escolha "Lista para Troca e Venda".${bad?` ${bad} linha(s) sem coleção ou número ficam de fora até você completar.`:''}${noPrice?` ${noPrice} carta(s) sem preço ficam de fora: no bazar o preço é obrigatório.`:''}`;
+  const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  F.innerHTML=files.map((f,i)=>`<span class="row" style="margin:0">${dl?`<button class="btn big" data-dl="${i}">Baixar ${files.length>1?'parte '+(i+1):'CSV'} (${kb(f)} KB)</button>`:''}<button class="btn" data-cp="${i}">Copiar${files.length>1?' parte '+(i+1):''}</button></span>`).join('');
+  F.onclick=async e=>{const t=e.target;if(t.dataset.dl){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toBytes(files[+t.dataset.dl])],{type:'text/csv'}));a.download=`liga-krugertcg-${stamp}${files.length>1?'-parte'+(+t.dataset.dl+1):''}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);status('Arquivo baixado.')}
+    if(t.dataset.cp){try{await navigator.clipboard.writeText(files[+t.dataset.cp]);status('CSV copiado.')}catch{status('Não deu para copiar. Use "Ver o texto do CSV".')}}};
+  $('preview').value=files.join('\n');
+}
+
+/* modo grátis: leitura do texto da carta no próprio celular (Tesseract) + catálogo local */
+let CAT=null,catP=null,wP=null;
+function loadCat(){return catP||(catP=fetch('catalog.json').then(r=>{if(!r.ok)throw new Error('catálogo');return r.json()}).then(d=>{const by=new Map();for(const s of d)for(const k of new Set([s.c,s.l].filter(Boolean).map(x=>x.toUpperCase()))){if(!by.has(k))by.set(k,[]);by.get(k).push(s)}CAT={sets:d,by};return CAT}).catch(e=>{catP=null;throw e}))}
+function getWorker(){return wP||(wP=(async()=>{const w=await Tesseract.createWorker('eng',1,{workerPath:'vendor/worker.min.js',corePath:'vendor/',langPath:'vendor/lang',gzip:true});return w})().catch(e=>{wP=null;throw e}))}
+function strip(src,x0,y0,x1,y1,W,inv){const sw=(x1-x0)*src.width,sh=(y1-y0)*src.height,k=W/sw,c=document.createElement('canvas');c.width=Math.round(sw*k);c.height=Math.round(sh*k);
+  const g=c.getContext('2d');g.filter=`grayscale(1) contrast(1.6)${inv?' invert(1)':''}`;g.drawImage(src,x0*src.width,y0*src.height,sw,sh,0,0,c.width,c.height);return c}
+const nz=s=>String(s||'').toUpperCase().replace(/^([A-Z]*)0+(?=\d)/,'$1');
+const LANGS_OCR={EN:'EN',PT:'BR',ES:'ES',FR:'FR',DE:'DE',IT:'IT'};
+function parseBottom(t){
+  t=' '+t.replace(/[|\\]/g,'/').replace(/\s*\/\s*/g,'/')+' ';const o={};
+  const m=t.match(/([A-Z]{0,4}[0-9OIl]{1,3}[a-z]?)\/([A-Z]{0,3}[0-9OIl]{1,3})(?![0-9])/);
+  if(m){const fix=x=>x.replace(/[O]/g,'0').replace(/[Il]/g,'1');o.num=fix(m[1]).replace(/^([A-Z]*)(\d)/,'$1$2');o.total=fix(m[2])}
+  const words=[...t.matchAll(/\b([A-Z][A-Z0-9]{1,5})\b/g)].map(x=>x[1]);
+  const lg=words.find(w=>LANGS_OCR[w]);if(lg)o.lang=LANGS_OCR[lg];
+  o.codes=words.filter(w=>!LANGS_OCR[w]&&CAT.by.has(w));
+  if(!o.num){const p=t.match(/\b(SVP|MEP|SWSH|SM|XY|BW)\s?(\d{1,3})\b/);if(p){o.codes.unshift(p[1]==='SWSH'?'PR-SW':p[1]==='SM'?'PR-SM':p[1]==='XY'?'PR-XY':p[1]==='BW'?'PR-BLW':p[1]==='SVP'?'PR-SV':p[1]);o.num=(p[1].length>2&&p[1]!=='SVP'&&p[1]!=='MEP'?p[1]:'')+p[2]}}
+  return o}
+function lev(a,b){if(!a||!b)return 0;const d=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return 1-d[b.length]/Math.max(a.length,b.length)}
+function nameSim(card,txt){const a=norm(card),b=norm(txt);if(!a||!b)return 0;if(b.includes(a))return 1;let best=0;for(let i=0;i<=Math.max(0,b.length-a.length);i++)best=Math.max(best,lev(a,b.slice(i,i+a.length)));return best}
+function matchCard(o,nameTxt){
+  if(!o.num)return null;const n=nz(o.num),tot=nz(o.total);let sets=[];
+  for(const c of o.codes||[])sets.push(...CAT.by.get(c));
+  if(!sets.length&&tot)sets=CAT.sets.filter(s=>String(s.t)===tot.replace(/^0+/,''));
+  if(!sets.length&&nameTxt)sets=CAT.sets;
+  let cands=[];for(const s of new Set(sets))for(const k of s.k)if(nz(k[0])===n)cands.push({s,k,sim:nameSim(k[1],nameTxt)});
+  if(!cands.length)return null;
+  if(!(o.codes||[]).length&&!tot)cands=cands.filter(c=>c.sim>=.6);
+  if(!cands.length)return null;
+  cands.sort((a,b)=>b.sim-a.sim||(b.s.d>a.s.d?1:-1));const best=cands[0];
+  const sure=cands.length===1||best.sim>=.7&&best.sim-cands[1].sim>=.15;
+  const mk=x=>({name_en:x.k[1],number:x.k[0],total:String(x.s.t),set_code:x.s.c,set_name:x.s.n,liga_sigla:x.s.l,language:o.lang||'',extras:[],cat_rar:x.k[2]||'',cat_year:+x.s.d||0});
+  return{...mk(best),confidence:sure?'alta':'baixa',alt_list:cands.slice(1,6).map(mk)}}
+async function ocrCard(cv){
+  await loadCat();const w=await getWorker();
+  const run=async(c,psm)=>{await w.setParameters({tessedit_pageseg_mode:psm});return(await w.recognize(c)).data.text||''};
+  const name=await run(strip(cv,.04,.02,.80,.12,900),'7');
+  const bs=strip(cv,0,.84,1,1,1800);const bt=await run(bs,'11');let o=parseBottom(bt);
+  dbg.src=bs.toDataURL('image/jpeg',.7);dbg.title=name+' || '+bt;dbgT.textContent='Nome lido: '+name.trim()+'  ·  Rodapé lido: '+bt.replace(/\s+/g,' ').trim();
+  if(!o.num)o=parseBottom(await run(strip(cv,0,.84,1,1,1800,true),'11'));
+  const c=matchCard(o,name);return c?[c]:[];
+}
+
+/* câmera ao vivo: detecta carta parada no retângulo, lê, espera trocar */
+const L={fail:0,finish:'',stream:null,on:false,paused:false,busy:false,prev:null,still:0,ref:null,timer:null,lastAdded:null};
+const dbg=$('dbg'),dbgT=$('dbgT');$('lmsg').onclick=()=>{$('dbgBox').hidden=!$('dbgBox').hidden};
+const vid=$('vid'),frm=$('frm'),lmsg=$('lmsg');
+const small=document.createElement('canvas');small.width=32;small.height=44;const sctx=small.getContext('2d',{willReadFrequently:true});
+function cropRect(){const vw=vid.videoWidth,vh=vid.videoHeight,r=vid.getBoundingClientRect(),f=frm.getBoundingClientRect();
+  const sc=Math.max(r.width/vw,r.height/vh),ox=(vw*sc-r.width)/2,oy=(vh*sc-r.height)/2;
+  const pad=.08*f.width;return{x:Math.max(0,(f.left-r.left-pad+ox)/sc),y:Math.max(0,(f.top-r.top-pad+oy)/sc),w:Math.min(vw,(f.width+2*pad)/sc),h:Math.min(vh,(f.height+2*pad)/sc)}}
+function sig(){const c=cropRect();sctx.drawImage(vid,c.x,c.y,c.w,c.h,0,0,32,44);const d=sctx.getImageData(0,0,32,44).data,g=new Float32Array(32*44);let m=0;
+  for(let i=0;i<g.length;i++){g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];m+=g[i]}m/=g.length;let v=0;for(let i=0;i<g.length;i++)v+=(g[i]-m)**2;return{g,sd:Math.sqrt(v/g.length)}}
+const diff=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length};
+function snap(){const c=cropRect(),cv=document.createElement('canvas'),k=Math.min(1,1400/Math.max(c.w,c.h));cv.width=Math.round(c.w*k);cv.height=Math.round(c.h*k);cv.getContext('2d').drawImage(vid,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);return cv}
+function setFrame(cls,msg){frm.className='frame '+(cls||'');if(msg!=null)lmsg.textContent=msg}
+async function tick(){if(!L.on)return;
+  if(!L.paused&&!L.busy&&vid.videoWidth){const s=sig();
+    const moving=L.prev?diff(s.g,L.prev)>6:true;L.prev=s.g;
+    const changed=!L.ref||diff(s.g,L.ref)>14;
+    if(moving){L.still=0;if(changed)L.fail=0;if(changed)setFrame('', 'Segure a carta parada…')}
+    else if(changed&&s.sd>18){L.still++;setFrame('st');if(L.still>=4){L.still=0;L.ref=s.g;read()}}
+    else if(!changed)setFrame('ok');}
+  L.timer=setTimeout(tick,150)}
+/* leitura contínua: reconhece, mostra quantidade/acabamento, salva com um toque (ou sozinho ao trocar de carta) */
+function defFin(c){const rr=String(c.rarity||'').toLowerCase();
+  if(c.finish){const f=String(c.finish).toLowerCase();if(f==='reverse')return'reverse';if(f==='foil'&&!/comum|incomum/.test(rr))return'foil';return'normal'}
+  const r=String(c.cat_rar||'').toLowerCase();if(!r||/^(common|uncommon)$/.test(r))return'normal';if(r==='rare')return c.cat_year>=2023?'foil':'normal';
+  return/holo|double|ultra|illustration|secret|hyper|special|shiny|ace|rainbow|gold|radiant|amazing|prism|legend|break|\bex\b|\bv\b|vmax|vstar|gx/.test(r)?'foil':'normal'}
+function setName(c){const s=bySig.get(String(c.liga_sigla||c.set_code||'').toUpperCase());return(s?s[0]:(c.liga_sigla||c.set_code||'coleção?'))+' '+(c.number||'')+(c.total?'/'+c.total:'')}
+function showPend(){const P=L.pend;if(!P){$('live').classList.remove('pend');return}const c=P.c;
+  $('qImg').src=P.thumb||'';$('qName').innerHTML=`<b>${esc(c.name_en||c.name||'?')}</b><small>${esc(setName(c))}${c.set_name?' · '+esc(c.set_name):''}</small>${c.confidence==='baixa'?'<div class="warn">Confira: leitura incerta</div>':''}`;
+  const alts=P.alts||[];$('qAlt').hidden=!alts.length;$('qAlt').innerHTML=alts.length?alts.map((x,i)=>`<button data-i="${i}">${esc(x.name_en)} · ${esc(setName(x))}</button>`).join(''):'';
+  [...$('qFin').children].forEach(b=>b.classList.toggle('on',b.dataset.f===P.fin));$('qQty').value=P.qty;$('live').classList.add('pend')}
+function commit(){const P=L.pend;if(!P)return null;L.pend=null;showPend();const q=Math.max(1,Math.min(999,parseInt($('qQty').value,10)||P.qty||1));
+  const it=newItem({...P.c,quantity:null,finish:P.fin,finish_locked:true},P.thumb);it.qty=q;it.qq=false;
+  const before=items.find(x=>x.sig&&x.sig===it.sig&&x.num===it.num&&x.qual===it.qual&&x.lang===it.lang&&x.ext===it.ext);
+  const res=addOrMerge(it);L.lastAdded=[{res,merged:!!before,n:q}];render();
+  $('last').innerHTML=`<b>${esc(res.en)}</b>${esc(setName(P.c))}${res.ext?' · '+esc(res.ext):''} · +${q} (total ${res.qty})`;$('undo').hidden=false;
+  L.count=(L.count||0)+q;if(navigator.vibrate)navigator.vibrate(40);return P}
+async function read(){L.busy=true;const refNow=L.ref;let saved=null;if(L.pend)saved=commit();
+  setFrame('busy',(saved?'Anterior salva. ':'')+'Lendo a carta…');const cv=snap();
+  try{const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.88));
+    const cards=getKey()?await askClaude(blob,'Foto da câmera ao vivo com uma carta (às vezes mais). Identifique.'):await ocrCard(cv);
+    const img=new Image();img.src=cv.toDataURL('image/jpeg',.8);await img.decode();
+    if(!cards.length){setFrame('',getKey()?'Nenhuma carta reconhecida. Ajuste a carta no retângulo.':'Não consegui ler o número. Aproxime a carta e deixe a parte de baixo nítida. (toque aqui para ver o que foi lido)');L.fail++;L.ref=L.fail<3?null:refNow}
+    else{const multi=cards.length>1;
+      cards.slice(1).forEach(c=>addOrMerge(newItem(c,thumbOf(img,c.box))));if(multi)render();
+      const c=cards[0];L.pend={c,alts:c.alt_list||[],fin:defFin(c),qty:1,thumb:thumbOf(img,multi?c.box:null)};showPend();
+      L.fail=0;if(navigator.vibrate)navigator.vibrate(60);setFrame('ok',(multi?`+${cards.length-1} salvas. `:'')+'Ajuste a quantidade e toque em Salvar, ou só troque a carta.')}}
+  catch(e){setFrame('','Erro: '+errMsg(e));L.ref=null;if(e&&(e.code==='no_key'||e.status===401)){stopLive()}else if(e&&e.status===429){L.paused=true;setTimeout(()=>{L.paused=false},5000)}}
+  L.busy=false}
+$('qMinus').onclick=()=>{$('qQty').value=Math.max(1,(parseInt($('qQty').value,10)||1)-1)};
+$('qPlus').onclick=()=>{$('qQty').value=Math.min(999,(parseInt($('qQty').value,10)||0)+1)};
+$('qQty').onfocus=()=>$('qQty').select();
+$('qFin').onclick=e=>{const b=e.target.closest('button');if(!b||!L.pend)return;L.pend.fin=b.dataset.f;showPend()};
+$('qAlt').onclick=e=>{const b=e.target.closest('button');if(!b||!L.pend)return;const P=L.pend,i=+b.dataset.i,x=P.alts[i];P.alts[i]={...P.c};P.c={...x,confidence:'alta'};P.fin=defFin(P.c);P.qty=parseInt($('qQty').value,10)||1;showPend()};
+$('qOk').onclick=()=>{commit();setFrame('ok','Salva! Coloque a próxima carta.')};
+$('qSkip').onclick=()=>{L.pend=null;showPend();setFrame('','Pulada. Coloque a próxima carta.')};
+$('qMore').onclick=()=>{const P=commit();if(!P)return;const order=['normal','reverse','foil'];L.pend={...P,fin:order[(order.indexOf(P.fin)+1)%3],qty:1};showPend();setFrame('ok','Agora a quantidade do outro acabamento.')};
+async function startLive(){loadCat();getWorker().catch(()=>{});
+  try{L.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160}},audio:false})}
+  catch(e){status('Não consegui abrir a câmera. Permita o acesso à câmera para este site.');return}
+  vid.srcObject=L.stream;$('live').classList.add('on');L.on=true;L.paused=false;L.ref=null;L.prev=null;L.pend=null;$('live').classList.remove('pend');$('pause').textContent='Pausar';$('last').textContent='';$('undo').hidden=true;
+  try{await vid.play()}catch{}try{const t=L.stream.getVideoTracks()[0],cp=t.getCapabilities&&t.getCapabilities();zoomCap=cp&&cp.zoom||null}catch{}await applyZoom(+(localStorage.getItem('kt_zoom')||2));tick()}
+function stopLive(){if(L.pend)commit();L.on=false;clearTimeout(L.timer);if(L.stream)L.stream.getTracks().forEach(t=>t.stop());L.stream=null;$('live').classList.remove('on')}
+$('liveBtn').onclick=startLive;$('stop').onclick=stopLive;
+$('pause').onclick=()=>{L.paused=!L.paused;$('pause').textContent=L.paused?'Continuar':'Pausar';setFrame('',L.paused?'Pausado':'Coloque uma carta dentro do retângulo');L.ref=null};
+$('undo').onclick=()=>{if(!L.lastAdded)return;L.lastAdded.forEach(({res,merged,n})=>{n=n||1;if(merged&&res.qty>n){res.qty-=n;save(res)}else{items=items.filter(x=>x!==res);del(res._id)}});L.lastAdded=null;$('undo').hidden=true;$('last').textContent='Desfeito.';render()};
+let zoomCap=null;
+/* zoom: usa o zoom da câmera quando o aparelho permite; senão amplia a imagem (zoom digital). Abre sempre no último zoom usado (padrão 2x). */
+async function applyZoom(z){z=z||1;const t=L.stream&&L.stream.getVideoTracks()[0];let hw=false;
+  if(t&&zoomCap&&z>=zoomCap.min&&z<=zoomCap.max){try{await t.applyConstraints({advanced:[{zoom:z}]});hw=true}catch{}}
+  vid.style.transform=hw||z===1?'':'scale('+z+')';$('zoom').dataset.z=z;$('zoom').textContent=z+'x';localStorage.setItem('kt_zoom',z);L.ref=null;L.prev=null}
+$('zoom').onclick=()=>{const steps=[1,1.5,2,2.5,3];const cur=+$('zoom').dataset.z||2;applyZoom(steps[(steps.indexOf(cur)+1)%steps.length]||2)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&L.on)stopLive()});
+
+items=ls.get('kt-items',[]);render();
+}
+</script>
+</body>
+</html>
