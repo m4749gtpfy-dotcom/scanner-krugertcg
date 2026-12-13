@@ -136,7 +136,7 @@ dialog::backdrop{background:#0008}
     <div class="qrow"><div class="qty"><button id="qMinus" aria-label="Menos">−</button><input id="qQty" type="number" inputmode="numeric" min="1" max="999" value="1" aria-label="Quantidade"><button id="qPlus" aria-label="Mais">+</button></div><button id="qOk">✓ Salvar</button></div>
     <div class="qlinks"><button id="qSkip">Pular esta</button><button id="qMore">Salvar e marcar outro acabamento</button></div>
   </div>
-  <div class="lbar"><div class="last" id="last"></div><button class="btn" id="zoom">2x</button><button class="btn" id="undo" hidden>Desfazer</button><button class="btn" id="pause">Pausar</button><button class="btn" id="stop">Fechar</button></div>
+  <div class="lbar"><div class="last" id="last"></div><button class="btn" id="now">Ler agora</button><button class="btn" id="zoom">2x</button><button class="btn" id="undo" hidden>Desfazer</button><button class="btn" id="pause">Pausar</button><button class="btn" id="stop">Fechar</button></div>
 </div>
 <dialog id="dlg"><form method="dialog" id="mf">
   <h2>Adicionar carta</h2>
@@ -375,7 +375,7 @@ function matchCard(o,nameTxt){
   if(!(o.codes||[]).length&&!tot)cands=cands.filter(c=>c.sim>=.6);
   if(!cands.length)return null;
   cands.sort((a,b)=>b.sim-a.sim||(b.s.d>a.s.d?1:-1));const best=cands[0];
-  const sure=cands.length===1||best.sim>=.7&&best.sim-cands[1].sim>=.15;
+  const sure=(cands.length===1||best.sim>=.7&&best.sim-cands[1].sim>=.15)&&((o.codes||[]).length>0||best.sim>=.5);
   const mk=x=>({name_en:x.k[1],number:x.k[0],total:String(x.s.t),set_code:x.s.c,set_name:x.s.n,liga_sigla:x.s.l,language:o.lang||'',extras:[],cat_rar:x.k[2]||'',cat_year:+x.s.d||0});
   return{...mk(best),confidence:sure?'alta':'baixa',alt_list:cands.slice(1,6).map(mk)}}
 async function ocrCard(cv){
@@ -392,21 +392,21 @@ async function ocrCard(cv){
 const L={fail:0,finish:'',stream:null,on:false,paused:false,busy:false,prev:null,still:0,ref:null,timer:null,lastAdded:null};
 const dbg=$('dbg'),dbgT=$('dbgT');$('lmsg').onclick=()=>{$('dbgBox').hidden=!$('dbgBox').hidden};
 const vid=$('vid'),frm=$('frm'),lmsg=$('lmsg');
-const small=document.createElement('canvas');small.width=32;small.height=44;const sctx=small.getContext('2d',{willReadFrequently:true});
+const small=document.createElement('canvas');small.width=32;small.height=44;const sctx=small.getContext('2d',{willReadFrequently:true});const mid=document.createElement('canvas');mid.width=128;mid.height=176;const mctx=mid.getContext('2d');
 function cropRect(){const vw=vid.videoWidth,vh=vid.videoHeight,r=vid.getBoundingClientRect(),f=frm.getBoundingClientRect();
   const sc=Math.max(r.width/vw,r.height/vh),ox=(vw*sc-r.width)/2,oy=(vh*sc-r.height)/2;
   const pad=.08*f.width;return{x:Math.max(0,(f.left-r.left-pad+ox)/sc),y:Math.max(0,(f.top-r.top-pad+oy)/sc),w:Math.min(vw,(f.width+2*pad)/sc),h:Math.min(vh,(f.height+2*pad)/sc)}}
-function sig(){const c=cropRect();sctx.drawImage(vid,c.x,c.y,c.w,c.h,0,0,32,44);const d=sctx.getImageData(0,0,32,44).data,g=new Float32Array(32*44);let m=0;
+function sig(){const c=cropRect();mctx.imageSmoothingQuality='high';mctx.drawImage(vid,c.x,c.y,c.w,c.h,0,0,128,176);sctx.imageSmoothingQuality='high';sctx.drawImage(mid,0,0,128,176,0,0,32,44);const d=sctx.getImageData(0,0,32,44).data,g=new Float32Array(32*44);let m=0;
   for(let i=0;i<g.length;i++){g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];m+=g[i]}m/=g.length;let v=0;for(let i=0;i<g.length;i++)v+=(g[i]-m)**2;return{g,sd:Math.sqrt(v/g.length)}}
 const diff=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=Math.abs(a[i]-b[i]);return s/a.length};
 function snap(){const c=cropRect(),cv=document.createElement('canvas'),k=Math.min(1,1400/Math.max(c.w,c.h));cv.width=Math.round(c.w*k);cv.height=Math.round(c.h*k);cv.getContext('2d').drawImage(vid,c.x,c.y,c.w,c.h,0,0,cv.width,cv.height);return cv}
 function setFrame(cls,msg){frm.className='frame '+(cls||'');if(msg!=null)lmsg.textContent=msg}
 async function tick(){if(!L.on)return;
   if(!L.paused&&!L.busy&&vid.videoWidth){const s=sig();
-    const moving=L.prev?diff(s.g,L.prev)>6:true;L.prev=s.g;
-    const changed=!L.ref||diff(s.g,L.ref)>14;
-    if(moving){L.still=0;if(changed)L.fail=0;if(changed)setFrame('', 'Segure a carta parada…')}
-    else if(changed&&s.sd>18){L.still++;setFrame('st');if(L.still>=4){L.still=0;L.ref=s.g;read()}}
+    const d=L.prev?diff(s.g,L.prev):99;L.prev=s.g;
+    const changed=!L.ref||diff(s.g,L.ref)>18;
+    if(d>22){L.still=0;L.big=true;if(changed){L.fail=0;setFrame('','Segure a carta parada…')}}
+    else if(changed&&s.sd>12){L.still++;setFrame('st');if((L.still>=3&&d<9)||L.still>=8){L.still=0;L.ref=s.g;read()}}
     else if(!changed)setFrame('ok');}
   L.timer=setTimeout(tick,150)}
 /* leitura contínua: reconhece, mostra quantidade/acabamento, salva com um toque (ou sozinho ao trocar de carta) */
@@ -425,15 +425,19 @@ function commit(){const P=L.pend;if(!P)return null;L.pend=null;showPend();const 
   const res=addOrMerge(it);L.lastAdded=[{res,merged:!!before,n:q}];render();
   $('last').innerHTML=`<b>${esc(res.en)}</b>${esc(setName(P.c))}${res.ext?' · '+esc(res.ext):''} · +${q} (total ${res.qty})`;$('undo').hidden=false;
   L.count=(L.count||0)+q;if(navigator.vibrate)navigator.vibrate(40);return P}
-async function read(){L.busy=true;const refNow=L.ref;let saved=null;if(L.pend)saved=commit();
+async function read(){L.busy=true;const bigMove=!!L.big;L.big=false;const refNow=L.ref;let saved=null;if(L.pend&&bigMove)saved=commit();
   setFrame('busy',(saved?'Anterior salva. ':'')+'Lendo a carta…');const cv=snap();
   try{const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.88));
     const cards=getKey()?await askClaude(blob,'Foto da câmera ao vivo com uma carta (às vezes mais). Identifique.'):await ocrCard(cv);
     const img=new Image();img.src=cv.toDataURL('image/jpeg',.8);await img.decode();
-    if(!cards.length){setFrame('',getKey()?'Nenhuma carta reconhecida. Ajuste a carta no retângulo.':'Não consegui ler o número. Aproxime a carta e deixe a parte de baixo nítida. (toque aqui para ver o que foi lido)');L.fail++;L.ref=L.fail<3?null:refNow}
+    if(!cards.length&&L.pend&&!bigMove){setFrame('ok',null)}
+    else if(!cards.length){setFrame('',getKey()?'Nenhuma carta reconhecida. Ajuste a carta no retângulo.':'Não consegui ler o número. Aproxime a carta e deixe a parte de baixo nítida. (toque aqui para ver o que foi lido)');L.fail++;L.ref=L.fail<3?null:refNow}
     else{const multi=cards.length>1;
       cards.slice(1).forEach(c=>addOrMerge(newItem(c,thumbOf(img,c.box))));if(multi)render();
-      const c=cards[0];L.pend={c,alts:c.alt_list||[],fin:defFin(c),qty:1,thumb:thumbOf(img,multi?c.box:null)};showPend();
+      const c=cards[0],key=x=>String(x.liga_sigla||x.set_code||'').toUpperCase()+'|'+nz(x.number);
+      if(!multi&&!bigMove&&(L.lastKey===key(c)||(L.pend&&c.confidence==='baixa'))){setFrame('ok',L.pend?'Ajuste a quantidade e toque em Salvar, ou só troque a carta.':'Já registrada. Troque a carta.');L.busy=false;return}
+      if(L.pend)commit();
+      L.lastKey=key(c);L.pend={c,alts:c.alt_list||[],fin:defFin(c),qty:1,thumb:thumbOf(img,multi?c.box:null)};showPend();
       L.fail=0;if(navigator.vibrate)navigator.vibrate(60);setFrame('ok',(multi?`+${cards.length-1} salvas. `:'')+'Ajuste a quantidade e toque em Salvar, ou só troque a carta.')}}
   catch(e){setFrame('','Erro: '+errMsg(e));L.ref=null;if(e&&(e.code==='no_key'||e.status===401)){stopLive()}else if(e&&e.status===429){L.paused=true;setTimeout(()=>{L.paused=false},5000)}}
   L.busy=false}
@@ -451,7 +455,7 @@ async function startLive(){loadCat();getWorker().catch(()=>{});
   vid.srcObject=L.stream;$('live').classList.add('on');L.on=true;L.paused=false;L.ref=null;L.prev=null;L.pend=null;$('live').classList.remove('pend');$('pause').textContent='Pausar';$('last').textContent='';$('undo').hidden=true;
   try{await vid.play()}catch{}try{const t=L.stream.getVideoTracks()[0],cp=t.getCapabilities&&t.getCapabilities();zoomCap=cp&&cp.zoom||null}catch{}await applyZoom(+(localStorage.getItem('kt_zoom')||2));tick()}
 function stopLive(){if(L.pend)commit();L.on=false;clearTimeout(L.timer);if(L.stream)L.stream.getTracks().forEach(t=>t.stop());L.stream=null;$('live').classList.remove('on')}
-$('liveBtn').onclick=startLive;$('stop').onclick=stopLive;
+$('liveBtn').onclick=startLive;$('now').onclick=()=>{if(L.busy||!vid.videoWidth)return;L.still=0;L.big=true;const s=sig();L.ref=s.g;read()};$('stop').onclick=stopLive;
 $('pause').onclick=()=>{L.paused=!L.paused;$('pause').textContent=L.paused?'Continuar':'Pausar';setFrame('',L.paused?'Pausado':'Coloque uma carta dentro do retângulo');L.ref=null};
 $('undo').onclick=()=>{if(!L.lastAdded)return;L.lastAdded.forEach(({res,merged,n})=>{n=n||1;if(merged&&res.qty>n){res.qty-=n;save(res)}else{items=items.filter(x=>x!==res);del(res._id)}});L.lastAdded=null;$('undo').hidden=true;$('last').textContent='Desfeito.';render()};
 let zoomCap=null;
