@@ -54,9 +54,10 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:32px}
 #live.on{display:flex}#live video{flex:1;min-height:0;width:100%;object-fit:cover}
 .frame{position:absolute;left:50%;top:40%;width:min(84vw,50vh);aspect-ratio:63/88;transform:translate(-50%,-50%);border:3px solid #fff8;border-radius:14px;box-shadow:0 0 0 100vmax #0006;pointer-events:none;transition:border-color .2s}
 .frame.st{border-color:var(--yel)}.frame.ok{border-color:#3ddc84}.frame.busy{border-color:#4db8ff}
-.lbar{position:absolute;left:0;right:0;bottom:0;padding:14px max(4vw,14px) calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;align-items:center;background:linear-gradient(transparent,#000c)}
+.lbar{position:absolute;left:0;right:0;bottom:0;padding:14px max(3vw,10px) calc(12px + env(safe-area-inset-bottom));display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(transparent,#000d 30%)}
+#live .lbar .btn{flex:1 1 0;min-width:0;padding:10px 4px;font-size:15px;white-space:nowrap;min-height:46px}
 .lmsg{position:absolute;left:0;right:0;top:0;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;color:#fff;font-weight:600;background:linear-gradient(#000c,transparent);text-align:center;min-height:56px}
-.last{flex:1;color:#fff;font-size:15px;line-height:1.3}.last b{display:block;font-size:17px}
+.last{flex:1 1 100%;color:#fff;font-size:14px;line-height:1.3}.last:empty{display:none}.last b{display:inline;font-size:16px;margin-right:6px}
 #live .btn{background:#ffffffee;color:#1b1512;border:0}
 #qp{position:absolute;left:0;right:0;bottom:0;z-index:3;background:#fff;color:#1b1512;border-radius:18px 18px 0 0;padding:12px max(4vw,14px) calc(12px + env(safe-area-inset-bottom));display:none;flex-direction:column;gap:10px;box-shadow:0 -6px 24px #0008}
 #live.pend #qp{display:flex}#live.pend .lbar{display:none}
@@ -355,7 +356,7 @@ function strip(src,x0,y0,x1,y1,W,inv){const sw=(x1-x0)*src.width,sh=(y1-y0)*src.
 const nz=s=>String(s||'').toUpperCase().replace(/^([A-Z]*)0+(?=\d)/,'$1');
 const LANGS_OCR={EN:'EN',PT:'BR',ES:'ES',FR:'FR',DE:'DE',IT:'IT'};
 function parseBottom(t){
-  t=' '+t.replace(/[|\\]/g,'/').replace(/\s*\/\s*/g,'/')+' ';const o={};
+  t=' '+t.replace(/[|\\]/g,'/').replace(/\s*\/\s*/g,'/').replace(/(^|[^\d])(\d{1,2})\s+(\d{1,2})(?=\/)/g,(m,p,x,y)=>(x+y).length<=3?p+x+y:m)+' ';const o={};
   const m=t.match(/([A-Z]{0,4}[0-9OIl]{1,3}[a-z]?)\/([A-Z]{0,3}[0-9OIl]{1,3})(?![0-9])/);
   if(m){const fix=x=>x.replace(/[O]/g,'0').replace(/[Il]/g,'1');o.num=fix(m[1]).replace(/^([A-Z]*)(\d)/,'$1$2');o.total=fix(m[2])}
   const words=[...t.matchAll(/\b([A-Z][A-Z0-9]{1,5})\b/g)].map(x=>x[1]);
@@ -372,7 +373,7 @@ function matchCard(o,nameTxt){
   if(!sets.length&&nameTxt)sets=CAT.sets;
   let cands=[];for(const s of new Set(sets))for(const k of s.k)if(nz(k[0])===n)cands.push({s,k,sim:nameSim(k[1],nameTxt)});
   if(!cands.length)return null;
-  if(!(o.codes||[]).length&&!tot)cands=cands.filter(c=>c.sim>=.6);
+  if(!(o.codes||[]).length&&(!tot||+tot<40))cands=cands.filter(c=>c.sim>=.6);
   if(!cands.length)return null;
   cands.sort((a,b)=>b.sim-a.sim||(b.s.d>a.s.d?1:-1));const best=cands[0];
   const sure=(cands.length===1||best.sim>=.7&&best.sim-cands[1].sim>=.15)&&((o.codes||[]).length>0||best.sim>=.5);
@@ -382,9 +383,11 @@ async function ocrCard(cv){
   await loadCat();const w=await getWorker();
   const run=async(c,psm)=>{await w.setParameters({tessedit_pageseg_mode:psm});return(await w.recognize(c)).data.text||''};
   const name=await run(strip(cv,.04,.02,.80,.12,900),'7');
-  const bs=strip(cv,0,.84,1,1,1800);const bt=await run(bs,'11');let o=parseBottom(bt);
+  /* o rodapé (sigla + número) fica embaixo à esquerda; como a carta nem sempre enche o retângulo, tenta faixas em alturas diferentes */
+  const bands=[[0,.80,.62,.93],[0,.86,.62,.99],[0,.74,.62,.87],[0,.84,1,1],[0,.68,.62,.81]];let o={},bt='',bs=null;
+  for(const[b0,y0,b1,y1]of bands){bs=strip(cv,b0,y0,b1,y1,1600);bt=await run(bs,'11');o=parseBottom(bt);if(o.num&&o.total)break;
+    const o2=parseBottom(await run(strip(cv,b0,y0,b1,y1,1600,true),'11'));if(o2.num&&o2.total){o=o2;break}}
   dbg.src=bs.toDataURL('image/jpeg',.7);dbg.title=name+' || '+bt;dbgT.textContent='Nome lido: '+name.trim()+'  ·  Rodapé lido: '+bt.replace(/\s+/g,' ').trim();
-  if(!o.num)o=parseBottom(await run(strip(cv,0,.84,1,1,1800,true),'11'));
   const c=matchCard(o,name);return c?[c]:[];
 }
 
