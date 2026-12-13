@@ -116,7 +116,7 @@ dialog::backdrop{background:#0008}
   </details>
   <details id="cfg">
     <summary>Modo preciso (opcional, pago)</summary>
-    <p class="note">Sem chave, o app lê o número e a sigla da carta no próprio celular, de graça. Com uma chave da API do Claude (platform.claude.com → API Keys), a leitura fica mais precisa e os extras (Foil, Reverse, Promo…) são marcados sozinhos, mas cada carta tem um custo pequeno. A chave fica salva só neste aparelho. Para voltar ao modo grátis, apague o campo e salve.</p>
+    <p class="note">Sem chave, o app lê o número e a sigla da carta no próprio celular, de graça. Com uma chave da API do Claude (platform.claude.com → API Keys), as cartas que a leitura grátis não consegue ler são enviadas ao Claude (modelo Haiku, cerca de US$ 1 a cada mil cartas enviadas). A chave fica salva só neste aparelho. Para voltar ao modo grátis, apague o campo e salve.</p>
     <div class="row"><input id="key" type="password" autocomplete="off" placeholder="sk-ant-..." style="flex:1"><button class="btn" id="keySave">Salvar</button></div>
   </details>
   <details>
@@ -235,11 +235,14 @@ $('keySave').onclick=()=>{const v=$('key').value.trim();if(!v){ls.set('kt-key','
 function api(){const k=getKey();if(!k){$('cfg').open=true;$('cfg').scrollIntoView({behavior:'smooth'});throw{code:'no_key',message:'Cole sua chave da API do Claude em "Chave da API do Claude" (no fim da página).'}}
   if(!client)client=new window.Anthropic({apiKey:k,dangerouslyAllowBrowser:true});return client}
 const b64=blob=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(blob)});
-async function askClaude(blob,hint){
-  const c=api();
-  const res=await c.messages.create({model:'claude-opus-5-5',max_tokens:4000,output_config:{effort:'low'},
+/* modelo barato (Claude Haiku 5.5): ~US$ 0,001 por carta */
+async function askClaude(blob,hint,extra){
+  const c=api();const imgs=[blob,...(extra||[])];const content=[];
+  for(const b of imgs)content.push({type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(b)}});
+  content.push({type:'text',text:hint||'Identifique as cartas desta foto.'});
+  const res=await c.messages.create({model:'claude-haiku-5-5',max_tokens:3000,output_config:{effort:'low'},
     system:[{type:'text',text:SYSTEM,cache_control:{type:'ephemeral'}}],
-    messages:[{role:'user',content:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:await b64(blob)}},{type:'text',text:hint||'Identifique as cartas desta foto.'}]}]});
+    messages:[{role:'user',content}]});
   if(res.stop_reason==='refusal')throw{message:'O Claude recusou esta imagem.'};
   const txt=res.content.filter(b=>b.type==='text').map(b=>b.text).join('');
   const m=txt.match(/\{[\s\S]*\}/);if(!m)throw{message:'Não entendi a resposta. Tente de novo com a carta mais nítida.'};
@@ -412,6 +415,9 @@ async function tick(){if(!L.on)return;
     else if(changed&&s.sd>12){L.still++;setFrame('st');if((L.still>=3&&d<9)||L.still>=8){L.still=0;L.ref=s.g;read()}}
     else if(!changed)setFrame('ok');}
   L.timer=setTimeout(tick,150)}
+/* confere a resposta do Claude no catálogo (nome oficial e raridade) */
+async function fixCard(g){await loadCat();const sets=[...(CAT.by.get(String(g.liga_sigla||'').toUpperCase())||[]),...(CAT.by.get(String(g.set_code||'').toUpperCase())||[])];
+  for(const st of sets){const k=st.k.find(x=>nz(x[0])===nz(g.number));if(k){g.name_en=k[1];g.cat_rar=k[2]||'';g.cat_year=+st.d||0;g.total=g.total||String(st.t);if(!g.liga_sigla)g.liga_sigla=st.l;break}}}
 /* leitura contínua: reconhece, mostra quantidade/acabamento, salva com um toque (ou sozinho ao trocar de carta) */
 function defFin(c){const rr=String(c.rarity||'').toLowerCase();
   if(c.finish){const f=String(c.finish).toLowerCase();if(f==='reverse')return'reverse';if(f==='foil'&&!/comum|incomum/.test(rr))return'foil';return'normal'}
@@ -431,7 +437,13 @@ function commit(){const P=L.pend;if(!P)return null;L.pend=null;showPend();const 
 async function read(){L.busy=true;const bigMove=!!L.big;L.big=false;const refNow=L.ref;let saved=null;if(L.pend&&bigMove)saved=commit();
   setFrame('busy',(saved?'Anterior salva. ':'')+'Lendo a carta…');const cv=snap();
   try{const blob=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',.88));
-    const cards=getKey()?await askClaude(blob,'Foto da câmera ao vivo com uma carta (às vezes mais). Identifique.'):await ocrCard(cv);
+    let cards=await ocrCard(cv);
+    /* a API só é usada quando a leitura grátis falha ou fica incerta */
+    if(getKey()&&(!cards.length||cards[0].confidence==='baixa')){try{
+      const small=document.createElement('canvas'),k=Math.min(1,800/Math.max(cv.width,cv.height));small.width=Math.round(cv.width*k);small.height=Math.round(cv.height*k);small.getContext('2d').drawImage(cv,0,0,small.width,small.height);
+      const foot=strip(cv,0,.66,.66,1,900);const jb=c=>new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));
+      const got=await askClaude(await jb(small),'Foto da câmera ao vivo com uma carta. A segunda imagem é a parte de baixo da mesma carta, ampliada, para ler a sigla da coleção e o número. Identifique.',[await jb(foot)]);
+      if(got.length){for(const g of got)await fixCard(g);cards=got;L.api=(L.api||0)+1}}catch(e){if(!cards.length)throw e}}
     const img=new Image();img.src=cv.toDataURL('image/jpeg',.8);await img.decode();
     if(!cards.length&&L.pend&&!bigMove){setFrame('ok',null)}
     else if(!cards.length){setFrame('',getKey()?'Nenhuma carta reconhecida. Ajuste a carta no retângulo.':'Não consegui ler o número. Aproxime a carta e deixe a parte de baixo nítida. (toque aqui para ver o que foi lido)');L.fail++;L.ref=L.fail<3?null:refNow}
